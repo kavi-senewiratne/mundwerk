@@ -67,11 +67,29 @@ Laute) und die Abschwächung durch plausible Posteriors sind von OpenPronounce
 Sprachwechsel-Marker von espeak („(en) … (de)“ bei „Login“) werden entfernt;
 OpenPronounce zählte sie als Laute und meldete solche Wörter immer.
 
-Offen: Noch keine echten Aufnahmen unter `~/.local/share/mach-das/audio/`.
-Sobald welche da sind, beide Erkenner darauf laufen lassen
-(`MACHDAS_PRON_RECOGNIZER=openpronounce` für den Vergleich) und hier
-festhalten, welche Befunde plausibler sind; die Erwartung nach der TTS-Messung
-ist, dass OpenPronounce vor allem Rauschen des Erkenners meldet.
+Echte Aufnahmen (drei Diktate vom 2026-11-11, Laptop-Mikrofon, 1,3 s, 1,3 s
+und 67 s):
+
+| Aufnahme | HuBERT PER / Befunde | OpenPronounce PER / Befunde |
+|---|---|---|
+| „Hallo, kannst du mich hören?“ | 0,32 / 1 (hallo → „lo“) | 0,53 / 3 (hallo, du fehlt, hören → „adən“) |
+| „Hallo?“ | 0,50 / 1 (o → ə) | 0,50 / 0 |
+| 67 s Jira-Kommentar, 95 Wörter | 0,11 / 3 (FCC 2×, Nachrichten) | 0,33 / 10 (entwickeln, wir 2×, also, als, ort …) |
+
+Einschätzung: Die HuBERT-Befunde sind plausibel. „Nachrichten“ wurde als
+/nakɾɪstən/ gehört (x → k, ç → s), ein typisches Muster bei den beiden
+ch-Lauten; „FCC“ wurde englisch buchstabiert, während espeak die deutschen
+Buchstabennamen erwartet (/ɛftsetse/), das ist ein Befund über die
+Erwartung, nicht über die Aussprache. OpenPronounce meldet auf derselben
+Aufnahme vor allem Erkenner-Rauschen („wir“ → /ɛ/, „entwickeln“ → /ntbɪɡə/)
+und braucht die vierfache Zeit (54 s statt 15 s). Beide Erkenner hören bei der
+ersten kurzen Aufnahme „lo“ statt „hallo“: Der Anfang der Aufnahme fehlt
+vermutlich (Push-to-Talk startet zu spät), das ist ein Thema für die
+Erweiterung, nicht für den Erkenner.
+
+Konsequenzen für den Bericht: Abkürzungen und englische Namen (FCC, Fleet
+Connect, Blue PC) erzeugen Befunde über die espeak-Erwartung; der Prompt des
+Tagesberichts sagt bereits, nur mehrfach vorkommende Muster zu nennen.
 
 Lizenz: HuBERT German IPA v2 steht unter **CC BY-NC 4.0** (Hugging Face,
 Autor q1805) und darf nur privat, nicht kommerziell genutzt werden; für eine
