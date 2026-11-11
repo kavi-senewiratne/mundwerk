@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8" />
+  <title>Mach das! – Mikrofon freigeben</title>
+  <link rel="stylesheet" href="sidepanel.css" />
+  <style>
+    body { max-width: 520px; margin: 60px auto; }
+    h1 { font-size: 20px; }
+    .big { font-size: 16px; padding: 10px 18px; }
+  </style>
+</head>
+<body>
+  <h1>Mach das! – Mikrofon freigeben</h1>
+  <p>Chrome fragt gleich, ob die Erweiterung das Mikrofon benutzen darf. Bitte <strong>Zulassen</strong> wählen.
+     Die Freigabe gilt danach für die Seitenleiste und das Diktieren.</p>
+  <p><button id="ask" class="big">Mikrofon jetzt freigeben</button></p>
+  <div id="ok" class="card" hidden>✓ Mikrofon freigegeben. Du kannst diesen Tab schließen und loslegen.</div>
+  <div id="err" class="card error" hidden></div>
+  <p class="muted small">Falls die Nachfrage nicht erscheint: links in der Adressleiste auf das Symbol vor der Adresse klicken und das Mikrofon dort auf „Zulassen" stellen, dann hier erneut klicken.</p>
+  <script src="permission.js"></script>
+</body>
+</html>

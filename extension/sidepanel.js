@@ -21,14 +21,19 @@ async function checkMic() {
     $("mic-setup").hidden = false;
   }
 }
+// In der Seitenleiste verwirft Chrome die Mikrofon-Nachfrage oft sofort ("Permission dismissed").
+// Deshalb läuft die Freigabe über eine eigene Erweiterungsseite in einem normalen Tab.
 $("mic-btn").addEventListener("click", async () => {
   try {
     const s = await navigator.mediaDevices.getUserMedia({ audio: true });
     s.getTracks().forEach((t) => t.stop());
     $("mic-setup").hidden = true;
-  } catch (e) {
-    showError(`Mikrofon verweigert: ${e.message}`);
+    showError(null);
+    return;
+  } catch (_) {
+    /* weiter mit Tab */
   }
+  chrome.tabs.create({ url: chrome.runtime.getURL("permission.html") });
 });
 
 // --- Server-Status ---------------------------------------------------------------
