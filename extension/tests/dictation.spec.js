@@ -104,7 +104,7 @@ test("Seitenleiste zeigt Aussprache-Hinweise, sobald der Server sie hat", async 
   await expect(panel.locator("#pron-status")).toHaveText("Aussprache wird geprüft…");
   await expect(panel.locator("#pron-list li")).toHaveCount(1, { timeout: 10_000 });
   await expect(panel.locator("#pron-list li")).toContainText("nachrichten");
-  await expect(panel.locator("#pron-list li .hint")).toContainText("Das ch wie in »ach« klang wie k");
+  await expect(panel.locator("#pron-list li .hint")).toContainText("Das »ch« (wie in »ach«) klang wie »k«");
   await expect(panel.locator("#pron-list li .ipa")).toContainText("/naxrɪçtən/");
   await expect(panel.locator("#pron-status")).toHaveText("Ein auffälliges Wort:");
   expect(fake.calls.filter((c) => c.url.endsWith("/pronunciation")).length).toBeGreaterThanOrEqual(2);

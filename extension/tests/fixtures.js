@@ -41,7 +41,7 @@ const FAKE_PRON = {
   findings: [
     {
       word: "nachrichten",
-      hint: "Das ch wie in »ach« klang wie k; das ch wie in »ich« klang wie scharfes s wie in »Haus«.",
+      hint: "Das »ch« (wie in »ach«) klang wie »k«; das »ch« (wie in »ich«) klang wie »s« (scharf, wie in »Haus«).",
       expected: "naxrɪçtən",
       actual: "nakɾɪstən",
       confidence: 1.0,
