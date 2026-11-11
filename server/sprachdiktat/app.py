@@ -1,0 +1,102 @@
+import logging
+from dataclasses import asdict
+from datetime import date
+from pathlib import Path
+
+from fastapi import FastAPI, File, Form, HTTPException, UploadFile
+from fastapi.middleware.cors import CORSMiddleware
+from pydantic import BaseModel
+
+from sprachdiktat.claude_cli import ClaudeCLIError
+from sprachdiktat.journal import Journal
+from sprachdiktat.llm import LLM
+from sprachdiktat.paste import PasteError, SystemPaster
+from sprachdiktat.pipeline import run_pipeline
+from sprachdiktat.transcriber import Transcriber
+
+log = logging.getLogger(__name__)
+
+DEFAULT_DATA_DIR = Path.home() / ".local" / "share" / "mach-das"
+
+
+class PasteRequest(BaseModel):
+    text: str = ""
+    html: str = ""
+
+
+def create_app(
+    transcriber: Transcriber | None = None,
+    llm: LLM | None = None,
+    data_dir: Path | str | None = None,
+    paster: SystemPaster | None = None,
+) -> FastAPI:
+    app = FastAPI(title="Mach das!")
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origin_regex=r"^chrome-extension://.*$",
+        allow_methods=["*"],
+        allow_headers=["*"],
+    )
+    journal = Journal(Path(data_dir) if data_dir else DEFAULT_DATA_DIR)
+    paster = paster or SystemPaster()
+
+    @app.get("/health")
+    def health():
+        return {"status": "ok"}
+
+    @app.post("/dictate")
+    async def dictate(
+        audio: UploadFile = File(...),
+        app_name: str = Form("", alias="app"),
+        field_kind: str = Form(""),
+    ):
+        wav = await audio.read()
+        transcript = transcriber.transcribe(wav)
+        if not transcript.text.strip():
+            return {
+                "id": None,
+                "transcript": "",
+                "english_markdown": "",
+                "english_html": "",
+                "correction": {"reformulation": "", "note": None, "new_words": []},
+                "error_tags": [],
+            }
+        try:
+            result = run_pipeline(
+                llm,
+                transcript.text,
+                app=app_name,
+                field_kind=field_kind,
+                recent_words=journal.recent_words(),
+            )
+        except ClaudeCLIError as e:
+            log.error("Claude-Aufruf fehlgeschlagen: %s", e)
+            raise HTTPException(status_code=502, detail=f"Claude nicht erreichbar: {e}")
+        except ValueError as e:
+            log.error("Claude-Antwort unbrauchbar: %s", e)
+            raise HTTPException(status_code=502, detail=f"Claude lieferte kein gültiges JSON: {e}")
+        entry = journal.record(
+            result,
+            app=app_name,
+            field_kind=field_kind,
+            wav_bytes=wav,
+            word_probabilities=[{"w": w.text, "p": round(w.probability, 3)} for w in transcript.words],
+        )
+        return {"id": entry.id, **asdict(result)}
+
+    @app.post("/paste")
+    def paste(req: PasteRequest):
+        try:
+            paster.paste(req.text, req.html)
+        except ValueError as e:
+            raise HTTPException(status_code=400, detail=str(e))
+        except PasteError as e:
+            raise HTTPException(status_code=500, detail=str(e))
+        return {"status": "pasted"}
+
+    @app.get("/journal/today")
+    def journal_today():
+        entries = journal.entries_for(date.today().isoformat())
+        return {"entries": [asdict(e) for e in reversed(entries)]}
+
+    return app
