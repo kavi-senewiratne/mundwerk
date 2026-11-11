@@ -8,8 +8,17 @@ Runner = Callable[[list[str], bytes | None], tuple[int, bytes]]
 
 
 def _subprocess_runner(cmd: list[str], input_bytes: bytes | None = None) -> tuple[int, bytes]:
-    proc = subprocess.run(cmd, input=input_bytes, capture_output=True, timeout=10)
-    return proc.returncode, proc.stdout
+    # xclip -i bleibt als Hintergrundprozess am Leben und hält stdout/stderr offen;
+    # mit capture_output würde run() bis zum Timeout hängen. Nur bei -o lesen wir die Ausgabe.
+    reads_output = cmd[0] == "xclip" and "-o" in cmd
+    proc = subprocess.run(
+        cmd,
+        input=input_bytes,
+        stdout=subprocess.PIPE if reads_output else subprocess.DEVNULL,
+        stderr=subprocess.PIPE if reads_output else subprocess.DEVNULL,
+        timeout=10,
+    )
+    return proc.returncode, proc.stdout or b""
 
 
 class PasteError(RuntimeError):

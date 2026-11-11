@@ -48,3 +48,32 @@ def test_paste_without_text_is_rejected(tmp_path):
     app = create_app(transcriber=FakeTranscriber(), llm=FakeLLM(), data_dir=tmp_path, paster=SystemPaster(run=FakeRunner()))
     r = TestClient(app).post("/paste", json={"text": "", "html": ""})
     assert r.status_code == 400
+
+
+import os
+import shutil
+import subprocess
+import time
+
+import pytest
+
+
+@pytest.mark.slow
+def test_real_xclip_runner_does_not_hang():
+    """xclip -i bleibt im Hintergrund; der Runner darf trotzdem sofort zurückkehren."""
+    if not shutil.which("Xvfb") or not shutil.which("xclip"):
+        pytest.skip("Xvfb/xclip fehlen")
+    from sprachdiktat.paste import _subprocess_runner
+
+    xvfb = subprocess.Popen(["Xvfb", ":97", "-screen", "0", "320x240x24"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    try:
+        time.sleep(1)
+        os.environ["DISPLAY"] = ":97"
+        t = time.time()
+        code, _ = _subprocess_runner(["xclip", "-selection", "clipboard", "-i"], b"hallo")
+        assert code == 0
+        assert time.time() - t < 3
+        code, out = _subprocess_runner(["xclip", "-selection", "clipboard", "-o"], None)
+        assert out == b"hallo"
+    finally:
+        xvfb.terminate()

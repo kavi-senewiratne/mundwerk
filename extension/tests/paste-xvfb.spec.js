@@ -2,14 +2,30 @@
 // verlangt Fallback → Server legt HTML in die Zwischenablage und schickt Ctrl+V per xdotool.
 // Braucht ein X-Display (Xvfb) und einen Server, der auf demselben DISPLAY läuft.
 // Start über tests/run-xvfb.sh
+//
+// docs.google.com steht auf Chromes HSTS-Vorladeliste, http:// wird zu https:// hochgestuft.
+// Deshalb wird die Testseite über HTTPS mit einem selbstsignierten Zertifikat ausgeliefert.
 const { test, expect, FIXTURE_WAV, fs } = require("./fixtures");
 const { chromium } = require("@playwright/test");
-const http = require("http");
+const https = require("https");
+const os = require("os");
 const path = require("path");
+const { execSync } = require("child_process");
 
 const EXT_DIR = path.resolve(__dirname, "..");
 const PORT = process.env.MACHDAS_PORT || "7732";
 const PAGE_HTML = `<!doctype html><html><body><h1>Fake Google Docs</h1><textarea id="ta" rows="8" cols="80"></textarea></body></html>`;
+
+function selfSignedCert() {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "machdas-cert-"));
+  const key = path.join(dir, "key.pem");
+  const cert = path.join(dir, "cert.pem");
+  execSync(
+    `openssl req -x509 -newkey rsa:2048 -nodes -keyout ${key} -out ${cert} -days 2 -subj "/CN=docs.google.com" ` +
+      `-addext "subjectAltName=DNS:docs.google.com" >/dev/null 2>&1`,
+  );
+  return { key: fs.readFileSync(key), cert: fs.readFileSync(cert) };
+}
 
 test("@xvfb docs.google.com-Seite: Text kommt per xdotool-Ctrl+V an, Zwischenablage wird wiederhergestellt", async () => {
   test.setTimeout(150_000);
@@ -28,7 +44,7 @@ test("@xvfb docs.google.com-Seite: Text kommt per xdotool-Ctrl+V an, Zwischenabl
     )
     .toBe("ready");
 
-  const pageServer = http.createServer((_req, res) => {
+  const pageServer = https.createServer(selfSignedCert(), (_req, res) => {
     res.writeHead(200, { "Content-Type": "text/html" });
     res.end(PAGE_HTML);
   });
@@ -38,6 +54,7 @@ test("@xvfb docs.google.com-Seite: Text kommt per xdotool-Ctrl+V an, Zwischenabl
   const context = await chromium.launchPersistentContext("", {
     channel: "chromium",
     headless: false,
+    ignoreHTTPSErrors: true,
     args: [
       `--disable-extensions-except=${EXT_DIR}`,
       `--load-extension=${EXT_DIR}`,
@@ -53,12 +70,13 @@ test("@xvfb docs.google.com-Seite: Text kommt per xdotool-Ctrl+V an, Zwischenabl
     if (!sw) sw = await context.waitForEvent("serviceworker");
     await sw.evaluate((url) => chrome.storage.local.set({ serverUrl: url }), `http://127.0.0.1:${PORT}`);
 
-    // Alte Zwischenablage setzen, um die Wiederherstellung zu prüfen
-    const { execSync } = require("child_process");
-    execSync("printf 'ALTER INHALT' | xclip -selection clipboard -i");
+    // Alte Zwischenablage setzen, um die Wiederherstellung zu prüfen.
+    // xclip -i bleibt im Hintergrund; Ausgaben umleiten, sonst wartet execSync ewig.
+    execSync("printf 'ALTER INHALT' | xclip -selection clipboard -i >/dev/null 2>&1");
+    expect(execSync("xclip -selection clipboard -o").toString()).toBe("ALTER INHALT");
 
     const page = await context.newPage();
-    await page.goto("http://docs.google.com/document/d/test");
+    await page.goto("https://docs.google.com/document/d/test");
     await page.bringToFront();
     await page.locator("#ta").click();
     await page.keyboard.down("ControlRight");
