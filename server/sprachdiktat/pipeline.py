@@ -44,7 +44,8 @@ Antworte NUR mit einem JSON-Objekt, ohne Erklärung, ohne Code-Zaun:
 
 ## correction.reformulation
 - So würde ein deutscher Muttersprachler in der Alltagssprache sagen, was der Nutzer meinte. Flüssige Neuformulierung, KEINE Fehlerliste, keine Grammatikregeln.
-- Englische oder behelfsmäßige Wörter des Nutzers nicht übernehmen, sondern durch das natürliche deutsche Wort ersetzen.
+- Englische oder behelfsmäßige Wörter des Nutzers nicht übernehmen, sondern durch das natürliche deutsche Wort ersetzen (z. B. "Queue" → "Warteschlange", "spiky" → "stachelig").
+- AUSNAHME: Etablierte Fachbegriffe, die deutsche Software-Teams selbst auf Englisch benutzen, bleiben stehen: das Deployment, der Pull Request, der Commit, das Backlog, der Sprint, das Ticket, der Bug, das Feature, der Login, das Release. Nicht "Bereitstellung" für Deployment.
 
 ## correction.note
 - Höchstens EINE kurze Notiz (ein Satz), nur wenn ein Unterschied wirklich lehrreich ist. Sonst null.

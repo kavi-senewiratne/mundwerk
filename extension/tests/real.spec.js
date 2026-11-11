@@ -54,6 +54,7 @@ test("@real Deutsche Aufnahme landet als englischer Text im textarea", async () 
     const reform = await panel.locator("#reformulation").textContent();
     console.log("KORREKTUR: " + reform);
     expect(reform.toLowerCase()).toContain("deployment");
+    expect(reform.toLowerCase()).toContain("export");
     await expect(panel.locator("#error")).toBeHidden();
   } finally {
     await context.close();

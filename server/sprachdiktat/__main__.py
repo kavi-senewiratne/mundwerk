@@ -56,10 +56,6 @@ def main():
     whisper = LazyWhisper(args.model)
     app = create_app(transcriber=whisper, llm=ClaudeCLI(model=args.claude_model), data_dir=args.data_dir)
 
-    @app.get("/health")
-    def health():  # überschreibt die einfache Version mit Whisper-Status
-        return {"status": "ok", "whisper": whisper.state, "model": args.model}
-
     uvicorn.run(app, host="127.0.0.1", port=args.port, log_level="info")
 
 

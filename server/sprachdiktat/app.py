@@ -42,7 +42,7 @@ def create_app(
 
     @app.get("/health")
     def health():
-        return {"status": "ok"}
+        return {"status": "ok", "whisper": getattr(transcriber, "state", "ready")}
 
     @app.post("/dictate")
     async def dictate(
