@@ -79,6 +79,9 @@ test("@xvfb docs.google.com-Seite: Text kommt per xdotool-Ctrl+V an, Zwischenabl
     await page.goto("https://docs.google.com/document/d/test");
     await page.bringToFront();
     await page.locator("#ta").click();
+    // Ohne Fenstermanager setzt niemand den X-Fokus; xdotool-Tasten gehen sonst ins Leere.
+    execSync('xdotool search --sync --onlyvisible --name "Fake Google Docs" windowfocus --sync', { timeout: 10000 });
+    await page.locator("#ta").click();
     await page.keyboard.down("ControlRight");
     await page.waitForTimeout(8500);
     await page.keyboard.up("ControlRight");
