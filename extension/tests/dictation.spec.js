@@ -105,7 +105,12 @@ test("Seitenleiste zeigt Aussprache-Hinweise, sobald der Server sie hat", async 
   await expect(panel.locator("#pron-list li")).toHaveCount(1, { timeout: 10_000 });
   await expect(panel.locator("#pron-list li")).toContainText("nachrichten");
   await expect(panel.locator("#pron-list li .hint")).toContainText("Das »ch« (wie in »ach«) klang wie »k«");
-  await expect(panel.locator("#pron-list li .ipa")).toContainText("/naxrɪçtən/");
+  await expect(panel.locator("#pron-list li .tip")).toHaveCount(2);
+  await expect(panel.locator("#pron-list li .tip").first()).toContainText("Tipp: Für »ch« wie in »ach«");
+  // Lautschrift ist eingeklappt und erst nach Klick sichtbar
+  await expect(panel.locator("#pron-list li .ipa span")).toBeHidden();
+  await panel.locator("#pron-list li .ipa summary").click();
+  await expect(panel.locator("#pron-list li .ipa span")).toHaveText("erwartet /naxrɪçtən/, gehört /nakɾɪstən/");
   await expect(panel.locator("#pron-status")).toHaveText("Ein auffälliges Wort:");
   expect(fake.calls.filter((c) => c.url.endsWith("/pronunciation")).length).toBeGreaterThanOrEqual(2);
 });

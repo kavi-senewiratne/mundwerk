@@ -42,6 +42,10 @@ const FAKE_PRON = {
     {
       word: "nachrichten",
       hint: "Das »ch« (wie in »ach«) klang wie »k«; das »ch« (wie in »ich«) klang wie »s« (scharf, wie in »Haus«).",
+      tips: [
+        "Für »ch« wie in »ach«: weiter hinten im Hals reiben, wie beim leisen Räuspern.",
+        "Für »ch« wie in »ich«: Zungenrücken hoch zum Gaumen, Luft leise zischen lassen, keine Stimme.",
+      ],
       expected: "naxrɪçtən",
       actual: "nakɾɪstən",
       confidence: 1.0,

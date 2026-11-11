@@ -114,14 +114,57 @@ PHONE_NAMES = {
 }
 
 
+# Ein Satz Übungstipp je erwartetem Laut (nur für Laute, bei denen Lerner typisch abweichen).
+PRACTICE_TIPS = {
+    "ç": "Für »ch« wie in »ich«: Zungenrücken hoch zum Gaumen, Luft leise zischen lassen, keine Stimme.",
+    "x": "Für »ch« wie in »ach«: weiter hinten im Hals reiben, wie beim leisen Räuspern.",
+    "ʃ": "Für »sch«: Lippen leicht vorstülpen, Zunge zurück, breiter Luftstrom.",
+    "s": "Für scharfes »s«: ohne Stimme zischen, wie beim »ss« in »Wasser«.",
+    "z": "Für weiches »s«: mit Stimme summen, wie das »s« in »Sonne«.",
+    "ts": "Für »z«: erst »t«, dann sofort »s«, beides kurz: »Zeit«.",
+    "r": "Für »r«: hinten im Hals leicht reiben, nicht mit der Zungenspitze rollen.",
+    "ŋ": "Für »ng«: das »g« nicht aussprechen, die Nase schwingt mit: »lang«.",
+    "v": "Für »w«: Oberzähne auf die Unterlippe, mit Stimme: »Wasser«.",
+    "h": "Für »h«: hörbar aushauchen, bevor der Vokal kommt.",
+    "ɪ": "Kurzes »i«: kurz und locker, Mund etwas offener als bei »Liebe«.",
+    "i": "Langes »i«: Mund breit, Laut aushalten wie in »Liebe«.",
+    "ʏ": "Kurzes »ü«: Lippen rund wie bei »u«, dabei kurz »i« sagen.",
+    "y": "Langes »ü«: Lippen rund und vor wie bei »u«, dabei »i« sagen und halten.",
+    "œ": "Kurzes »ö«: Lippen rund wie bei »o«, dabei kurz »e« sagen.",
+    "ø": "Langes »ö«: Lippen rund wie bei »o«, dabei »e« sagen und halten.",
+    "ɛ": "Kurzes »e«: kurz und offen wie in »Bett«, nicht zu »i« ziehen.",
+    "e": "Langes »e«: Mund halb geschlossen, Laut halten wie in »geben«.",
+    "ə": "Unbetontes »e«: ganz kurz und schwach, wie das Ende von »bitte«.",
+    "ɜ": "»er«-Endung: kein »r« sprechen, nur ein kurzes, offenes »a«: »Lehrer«.",
+    "a": "Kurzes »a«: Mund weit auf, kurz: »Mann«.",
+    "ɑ": "Langes »a«: Mund weit auf, Laut halten: »Vater«.",
+    "ɔ": "Kurzes »o«: Lippen rund, kurz und offen: »offen«.",
+    "o": "Langes »o«: Lippen rund, Laut halten: »Boot«.",
+    "ʊ": "Kurzes »u«: Lippen rund, kurz: »Mutter«.",
+    "u": "Langes »u«: Lippen rund und vor, Laut halten: »gut«.",
+    "aɪ": "»ei«: von »a« zu »i« gleiten, ein Laut: »Zeit«.",
+    "aʊ": "»au«: von »a« zu »u« gleiten, ein Laut: »Haus«.",
+    "ɔø": "»eu«: von »o« zu »ü« gleiten, ein Laut: »heute«.",
+    "pf": "»pf«: Lippen für »p« schließen und direkt in »f« öffnen: »Pferd«.",
+}
+
+
+def practice_tip(phone: str) -> str | None:
+    return PRACTICE_TIPS.get(_canon(phone))
+
+
 def _canon(phone: str) -> str:
     phone = phone.replace("ː", "")
     return _SAME_PHONE.get(phone, phone)
 
 
 def describe_phone(phone: str) -> str:
-    """Laut als deutsche Beschreibung mit Beispielwort; unbekannte Symbole bleiben stehen."""
+    """Laut als deutsche Beschreibung mit Beispielwort; unbekannte Symbole als Lautschrift."""
     return PHONE_NAMES.get(_canon(phone), f"/{phone}/")
+
+
+def _known(phone: str) -> bool:
+    return _canon(phone) in PHONE_NAMES
 
 
 @dataclass
@@ -137,14 +180,28 @@ class WordError:
     foreign: bool = False
 
     def hint(self) -> str:
-        """Ein deutscher Satz, den ein Lerner versteht: »Das ch wie in »ich« klang wie sch.«"""
-        parts = [f"das {describe_phone(exp)} klang wie {describe_phone(act)}" for exp, act in self.phone_subs]
-        if self.missing:
-            parts.append("nicht zu hören: " + ", ".join(describe_phone(p) for p in self.missing))
+        """Ein deutscher Satz, den ein Lerner versteht: »Das »ch« (wie in »ich«) klang wie »sch«.«
+
+        Laute ohne deutschen Namen (Erkenner-Symbole wie ʔ) werden weggelassen statt roh gezeigt.
+        """
+        parts = [f"das {describe_phone(exp)} klang wie {describe_phone(act)}"
+                 for exp, act in self.phone_subs if _known(exp) and _known(act)]
+        missing = [describe_phone(p) for p in self.missing if _known(p)]
+        if missing:
+            parts.append("nicht zu hören: " + ", ".join(missing))
         if not parts:
             return "Klang anders als erwartet."
         text = "; ".join(parts)
         return text[0].upper() + text[1:] + "."
+
+    def tips(self) -> list[str]:
+        """Je abweichendem erwarteten Laut ein Übungstipp, ohne Wiederholungen."""
+        out: list[str] = []
+        for exp in [e for e, a in self.phone_subs if _known(e) and _known(a)] + [p for p in self.missing if _known(p)]:
+            tip = practice_tip(exp)
+            if tip and tip not in out:
+                out.append(tip)
+        return out
 
 
 @dataclass
@@ -230,11 +287,22 @@ class DaySummary:
             lines.append("Wiederkehrende Laut-Abweichungen (erwartet → gehört, Anzahl):")
             for (exp, act), n in self.top_phone_subs:
                 lines.append(f"- /{exp}/ ({describe_phone(exp)}) → /{act}/ ({describe_phone(act)}): {n}×")
+            tips = []
+            for (exp, _act), _n in self.top_phone_subs:
+                tip = practice_tip(exp)
+                if tip and tip not in tips:
+                    tips.append(tip)
+            if tips:
+                lines.append("Übungstipps zu diesen Lauten (so formulieren, dass der Lerner sie ohne Lautschrift versteht):")
+                lines.extend(f"- {t}" for t in tips)
         if self.top_words:
             lines.append("Häufig auffällige Wörter:")
             for w, n in self.top_words:
                 ex = next((e for e in self.examples if e["word"] == w), None)
-                detail = f" (erwartet {ex['expected']}, gehört {ex['actual']})" if ex else ""
+                if ex and ex.get("hint"):
+                    detail = f" – {ex['hint']}"
+                else:
+                    detail = f" (erwartet {ex['expected']}, gehört {ex['actual']})" if ex else ""
                 lines.append(f"- {w}: {n}×{detail}")
         if not self.top_phone_subs and not self.top_words:
             lines.append("Keine wiederkehrenden Auffälligkeiten.")
@@ -278,7 +346,7 @@ def summarize_day(
             for sub in err.phone_subs:
                 phone_counter[sub] += 1
             if len(examples) < 50:
-                examples.append({"word": err.word.lower(), "expected": err.expected, "actual": err.actual})
+                examples.append({"word": err.word.lower(), "expected": err.expected, "actual": err.actual, "hint": err.hint()})
         per_entry[entry.id] = {
             "recognizer": a.recognizer,
             "score": a.score,
@@ -335,6 +403,7 @@ def live_findings(data: dict) -> dict:
         findings.append({
             "word": e.word,
             "hint": e.hint(),
+            "tips": e.tips(),
             "expected": e.expected,
             "actual": e.actual,
             "confidence": e.confidence,

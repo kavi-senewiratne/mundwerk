@@ -169,3 +169,40 @@ def test_day_summary_prompt_text_describes_sounds():
     s = pron.DaySummary(date="2026-11-11", recordings=1, failed=0, mean_phoneme_error_rate=0.1,
                         top_phone_subs=[(("ç", "ʃ"), 2)], top_words=[], examples=[])
     assert "/ç/ (»ch« (wie in »ich«)) → /ʃ/ (»sch«): 2×" in s.as_prompt_text()
+
+
+# --- Übungstipps, unbekannte Laute, Tagesbericht ----------------------------------------------------
+
+def test_practice_tip_per_expected_sound():
+    assert pron.practice_tip("ç") == "Für »ch« wie in »ich«: Zungenrücken hoch zum Gaumen, Luft leise zischen lassen, keine Stimme."
+    assert pron.practice_tip("ɾ") == pron.practice_tip("r")
+    assert pron.practice_tip("ʔ") is None
+
+
+def test_finding_carries_one_tip_per_distinct_sound():
+    data = {"differences": {"errors": [finding("ich", "ɪç", "ɪʃ", [{"expected": "ɪ", "heard": "ɪ"}, {"expected": "ç", "heard": "ʃ"}])]}}
+    f = pron.live_findings(data)["findings"][0]
+    assert f["tips"] == ["Für »ch« wie in »ich«: Zungenrücken hoch zum Gaumen, Luft leise zischen lassen, keine Stimme."]
+
+
+def test_unknown_sounds_are_left_out_of_the_hint():
+    data = {"differences": {"errors": [finding("top", "tɑp", "ɛʔp", [
+        {"expected": "t", "heard": "ɛ"}, {"expected": "ɑ", "heard": "ʔ"}, {"expected": "p", "heard": "p"}], phone_distance=2)]}}
+    f = pron.live_findings(data)["findings"][0]
+    assert f["hint"] == "Das »t« klang wie »e« (kurz, wie in »Bett«)."
+    assert f["tips"] == []
+
+
+def test_hint_falls_back_when_nothing_describable_remains():
+    data = {"differences": {"errors": [finding("ah", "ʔa", "ɐa", [{"expected": "ʔ", "heard": "ɐ"}, {"expected": "a", "heard": "a"}], phone_distance=1)]}}
+    f = pron.live_findings(data)["findings"][0]
+    assert f["hint"] == "Klang anders als erwartet."
+
+
+def test_day_summary_prompt_uses_plain_language_examples():
+    s = pron.DaySummary(date="2026-11-11", recordings=1, failed=0, mean_phoneme_error_rate=0.1,
+                        top_phone_subs=[(("ç", "ʃ"), 2)], top_words=[("ich", 2)],
+                        examples=[{"word": "ich", "expected": "ɪç", "actual": "ɪʃ", "hint": "Das »ch« (wie in »ich«) klang wie »sch«."}])
+    text = s.as_prompt_text()
+    assert "- ich: 2× – Das »ch« (wie in »ich«) klang wie »sch«." in text
+    assert "Übungstipp" in text and "Zungenrücken" in text
