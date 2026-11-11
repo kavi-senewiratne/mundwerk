@@ -2,8 +2,20 @@
 const DEFAULT_SERVER = "http://127.0.0.1:7731";
 const HISTORY_LIMIT = 50;
 
-chrome.runtime.onInstalled.addListener(() => {
+chrome.runtime.onInstalled.addListener(async () => {
   chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: true }).catch(() => {});
+  // Chrome injiziert Content-Scripts nach (Neu-)Laden der Erweiterung nicht in bereits
+  // offene Tabs. Das holen wir hier nach; content.js schützt sich selbst vor Doppelstart.
+  try {
+    const tabs = await chrome.tabs.query({ url: ["http://*/*", "https://*/*"] });
+    await Promise.allSettled(
+      tabs.map((t) =>
+        chrome.scripting.executeScript({ target: { tabId: t.id, allFrames: true }, files: ["content.js"] }),
+      ),
+    );
+  } catch (_) {
+    /* z. B. keine Tabs */
+  }
 });
 
 async function serverUrl() {
