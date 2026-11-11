@@ -32,11 +32,14 @@ Höchstens drei nummerierte Punkte. Das, was den größten Unterschied zum Mutte
 ## Neue Wörter des Tages
 Liste mit Artikel, Plural, Bedeutung. Wenn keine: Abschnitt weglassen.
 
+## Aussprache
+Nur wenn im Input ein Abschnitt "Aussprache" steht. Zwei bis drei Sätze: welche Laute oder Wörter wiederholt abweichen (z. B. "das ch in ich klingt wie sch") und ein konkreter Übungstipp. Die Laut-Erkennung ist nicht perfekt – nur Muster nennen, die mehrfach vorkommen, und das auch so sagen. Wenn keine Muster: Abschnitt weglassen.
+
 Regeln: Schwierige Wörter mit englischer Übersetzung in Klammern. Keine Emojis. Kurz, lesbar, maximal 300 Wörter.
 """
 
 
-def build_report_prompt(entries: list[Entry]) -> str:
+def build_report_prompt(entries: list[Entry], pronunciation=None) -> str:
     counts = Counter(t for e in entries for t in e.error_tags)
     lines = [f"Datum: {entries[0].date if entries else date.today().isoformat()}", f"Anzahl Diktate: {len(entries)}", ""]
     lines.append("Fehlerkategorien gezählt:")
@@ -57,6 +60,8 @@ def build_report_prompt(entries: list[Entry]) -> str:
         for w in e.correction.get("new_words") or []:
             plural = f", {w['plural']}" if w.get("plural") else ""
             lines.append(f"Neues Wort: {w['word']}{plural} – {w['meaning']}")
+    if pronunciation is not None:
+        lines.append("\n## Aussprache\n" + pronunciation.as_prompt_text())
     return "\n".join(lines)
 
 
@@ -64,13 +69,29 @@ def report_path(journal: Journal, day: str) -> Path:
     return journal.journal_dir / f"bericht-{day}.md"
 
 
-def generate_report(journal: Journal, llm: LLM, day: str | None = None, notify: bool = True) -> Path | None:
+def generate_report(
+    journal: Journal,
+    llm: LLM,
+    day: str | None = None,
+    notify: bool = True,
+    with_pronunciation: bool | None = None,
+) -> Path | None:
     day = day or date.today().isoformat()
     entries = journal.entries_for(day)
     if not entries:
         log.info("Kein Tagesbericht für %s: keine Diktate", day)
         return None
-    markdown = llm.complete(REPORT_SYSTEM.replace("{datum}", day), build_report_prompt(entries)).strip()
+    pronunciation = None
+    from sprachdiktat import pronunciation as pron
+
+    if with_pronunciation is None:
+        with_pronunciation = pron.available()
+    if with_pronunciation:
+        try:
+            pronunciation = pron.summarize_day(journal, day)
+        except Exception as e:  # noqa: BLE001
+            log.warning("Aussprache-Analyse übersprungen: %s", e)
+    markdown = llm.complete(REPORT_SYSTEM.replace("{datum}", day), build_report_prompt(entries, pronunciation)).strip()
     path = report_path(journal, day)
     path.write_text(markdown + "\n", encoding="utf-8")
     log.info("Tagesbericht geschrieben: %s", path)

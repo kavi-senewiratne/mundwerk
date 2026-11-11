@@ -56,7 +56,7 @@ def test_generate_report_writes_markdown_file(tmp_path):
     journal = Journal(tmp_path)
     seed(journal)
     llm = ReportLLM()
-    path = generate_report(journal, llm, "2026-11-11", notify=False)
+    path = generate_report(journal, llm, "2026-11-11", notify=False, with_pronunciation=False)
     assert path == tmp_path / "journal" / "bericht-2026-11-11.md"
     text = path.read_text()
     assert "Häufigste Fehler" in text
@@ -66,7 +66,7 @@ def test_generate_report_writes_markdown_file(tmp_path):
 def test_generate_report_without_entries_writes_nothing(tmp_path):
     journal = Journal(tmp_path)
     llm = ReportLLM()
-    assert generate_report(journal, llm, "2026-11-11", notify=False) is None
+    assert generate_report(journal, llm, "2026-11-11", notify=False, with_pronunciation=False) is None
     assert llm.calls == []
 
 
@@ -74,7 +74,7 @@ def test_report_endpoints(tmp_path):
     journal = Journal(tmp_path)
     seed(journal, day=datetime.now().astimezone().date().isoformat())
     llm = ReportLLM()
-    client = TestClient(create_app(transcriber=FakeTranscriber(), llm=llm, data_dir=tmp_path))
+    client = TestClient(create_app(transcriber=FakeTranscriber(), llm=llm, data_dir=tmp_path, pronunciation=False))
 
     assert client.get("/report/today").status_code == 404
 

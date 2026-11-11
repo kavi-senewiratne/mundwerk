@@ -30,6 +30,7 @@ def create_app(
     llm: LLM | None = None,
     data_dir: Path | str | None = None,
     paster: SystemPaster | None = None,
+    pronunciation: bool | None = None,
 ) -> FastAPI:
     app = FastAPI(title="Mach das!")
     app.add_middleware(
@@ -111,7 +112,7 @@ def create_app(
     @app.post("/report/generate")
     def report_generate(day: str | None = None):
         try:
-            path = generate_report(journal, llm, day, notify=False)
+            path = generate_report(journal, llm, day, notify=False, with_pronunciation=pronunciation)
         except ClaudeCLIError as e:
             raise HTTPException(status_code=502, detail=f"Claude nicht erreichbar: {e}")
         if path is None:

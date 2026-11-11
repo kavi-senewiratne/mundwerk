@@ -67,3 +67,15 @@ Server. Der Server schickt Text an Claude über das Firmen-Login.
 - Zielsprache Deutsch
 - Vorschau vor dem Einfügen
 - Live-Text während des Sprechens
+
+## Beim Bauen gelernt (2026-11-11)
+
+- `claude -p` braucht `--setting-sources ""`, sonst injiziert der Format-Hook das Drei-Bereiche-Format.
+- faster-whisper findet cuBLAS/cuDNN nicht systemweit; die pip-Pakete `nvidia-cublas-cu12` und `nvidia-cudnn-cu12` werden in `whisper.py` per ctypes vorgeladen.
+- Whisper large-v3 auf der RTX 5080: ~1 s für 7 s Audio; Gesamtkette Loslassen → Text im Feld ≈ 5 s.
+- Claude ersetzte „Deployment" anfangs durch „Bereitstellung"; der Prompt hat jetzt eine Ausnahme-Liste etablierter Fachbegriffe.
+- FastAPI nimmt bei doppelten Routen die zuerst registrierte; der Whisper-Status gehört deshalb in `create_app`.
+- `hidden`-Attribut verliert gegen `display:flex`; die Seitenleiste braucht `[hidden]{display:none!important}`.
+- Google Docs/Slides/Sheets laufen alle unter `docs.google.com`; diese Domain erzwingt den Zwischenablage-Pfad.
+- Playwright: Chromium mit `--use-file-for-fake-audio-capture=<wav>%noloop` spielt die Piper-Testaufnahme als Mikrofon ab; so läuft die komplette echte Kette im Test.
+- OpenPronounce läuft in einer eigenen venv (`server/.venv-pron`, CPU-Torch), um Konflikte mit faster-whisper zu vermeiden.
