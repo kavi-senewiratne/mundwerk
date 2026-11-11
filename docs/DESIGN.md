@@ -112,3 +112,4 @@ Server. Der Server schickt Text an Claude über das Firmen-Login.
 - OpenPronounce läuft in einer eigenen venv (`server/.venv-pron`, CPU-Torch), um Konflikte mit faster-whisper zu vermeiden.
 - HuBERT German IPA v2 setzt Betonungszeichen oft hinter den Vokal statt davor und hat Satzzeichen-Müll im Vokabular („[“, „«“, „…“); beides wird vor dem Vergleich entfernt.
 - `hf download` (huggingface_hub 1.16) endet mit einem Typer-Traceback „Exit: 0“, obwohl der Download vollständig ist.
+- Google Docs tippt in einem `about:blank`-Rahmen; Content-Scripts brauchen dafür `match_about_blank` + `match_origin_as_fallback`. Die App-Erkennung nutzt den Hostnamen des obersten Fensters, und unsichtbare/abseits liegende Felder gelten als „kein Feld" (Zwischenablage-Weg). Nach dem Neuladen injiziert sich die Erweiterung selbst in offene Tabs (`scripting`).

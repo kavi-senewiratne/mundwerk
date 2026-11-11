@@ -40,9 +40,33 @@
     return "none";
   }
 
+  // Hostname des obersten Fensters: Editoren wie Google Docs tippen in about:blank-Rahmen,
+  // deren eigener Hostname leer ist. Bei Fremd-Rahmen (cross-origin) bleibt der eigene.
+  function topLocation() {
+    try {
+      const h = window.top.location.hostname;
+      if (h) return window.top.location;
+    } catch (_) {}
+    return location;
+  }
+
+  function isUsable(el) {
+    // Unsichtbare oder aus dem Bildschirm geschobene Felder (z. B. Docs' verstecktes
+    // Tipp-Element) bekommen zwar Text, zeigen ihn aber nicht. Dann lieber Zwischenablage.
+    try {
+      const r = el.getBoundingClientRect();
+      if (r.width < 2 || r.height < 2) return false;
+      if (r.right < 0 || r.bottom < 0) return false;
+      const cs = getComputedStyle(el);
+      if (cs.visibility === "hidden" || cs.opacity === "0") return false;
+    } catch (_) {}
+    return true;
+  }
+
   function appOf() {
-    const h = location.hostname;
-    const p = location.pathname;
+    const loc = topLocation();
+    const h = loc.hostname;
+    const p = loc.pathname;
     if (h === "mail.google.com") return "gmail";
     if (h === "docs.google.com") {
       if (p.startsWith("/document")) return "gdocs";
@@ -60,7 +84,7 @@
 
   // Seiten, deren Editor kein echtes Feld ist: immer über Zwischenablage einfügen.
   function forcePaste() {
-    return location.hostname === "docs.google.com";
+    return topLocation().hostname === "docs.google.com";
   }
 
   function send(msg) {
@@ -83,7 +107,7 @@
       holding = true;
       pressedAt = Date.now();
       target = deepActiveElement();
-      const kind = forcePaste() ? "none" : fieldKindOf(target);
+      const kind = forcePaste() || !isUsable(target) ? "none" : fieldKindOf(target);
       send({ type: "ptt-start", app: appOf(), fieldKind: kind, href: location.href });
     },
     true,
@@ -117,6 +141,7 @@
   function insertInto(el, { html, markdown }) {
     const kind = fieldKindOf(el);
     if (kind === "none") return { inserted: false, reason: "kein Feld" };
+    if (!isUsable(el)) return { inserted: false, reason: "Feld unsichtbar" };
     el.focus();
     if (kind === "textarea" || kind === "input") {
       const text = kind === "input" ? markdown.replace(/\s*\n+\s*/g, " ") : markdown;

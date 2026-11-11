@@ -158,3 +158,25 @@ test("Taste lässt sich in der Seitenleiste umstellen", async ({ ext }) => {
   await page.keyboard.up("ControlRight");
   await expect(page.locator("#ta")).not.toHaveValue("", { timeout: 15_000 });
 });
+
+
+test("Feld in einem about:blank-Rahmen (wie Google Docs) wird bedient, App kommt vom obersten Fenster", async ({ ext, fake }) => {
+  const page = await ext.context.newPage();
+  await page.goto(ext.pageUrl);
+  const ice = page.frameLocator("#fr").locator("#ice");
+  await ice.click();
+  await dictate(page);
+  await expect(ice.locator("strong").first()).toHaveText("two bugs", { timeout: 15_000 });
+  const body = fake.calls.find((c) => c.url === "/dictate").body.toString("latin1");
+  expect(body).toContain('name="app"\r\n\r\n127.0.0.1');
+});
+
+test("Unsichtbares Feld zählt als kein Feld: Zwischenablage-Fallback", async ({ ext, fake }) => {
+  const page = await ext.context.newPage();
+  await page.goto(ext.pageUrl);
+  await page.evaluate(() => document.getElementById("hidden-ce").focus());
+  await dictate(page);
+  await expect.poll(() => fake.calls.some((c) => c.url === "/paste"), { timeout: 15_000 }).toBe(true);
+  const body = fake.calls.find((c) => c.url === "/dictate").body.toString("latin1");
+  expect(body).toContain('name="field_kind"\r\n\r\nnone');
+});

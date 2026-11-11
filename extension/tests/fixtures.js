@@ -13,6 +13,12 @@ const PAGE_HTML = `<!doctype html><html><body>
 <div id="ce" contenteditable="true" style="border:1px solid #888;min-height:60px;width:400px"></div>
 <input id="in" type="text" />
 <p id="plain">Kein Feld</p>
+<iframe id="fr" style="width:400px;height:120px"></iframe>
+<div id="hidden-ce" contenteditable="true" style="position:absolute;left:-9999px;top:-9999px;width:1px;height:1px"></div>
+<script>
+  const fr = document.getElementById("fr");
+  fr.contentDocument.body.innerHTML = '<div id="ice" contenteditable="true" style="min-height:80px;border:1px solid #888">Rahmen</div>';
+</script>
 </body></html>`;
 
 const FAKE_RESULT = {
