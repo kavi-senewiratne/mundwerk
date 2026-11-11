@@ -89,3 +89,16 @@ def test_result_json_has_openpronounce_top_level_keys():
     assert data["score"] is None and data["language"] == "de"
     assert data["recognizer"] == ph.MODEL_ID
     assert parse_assessment(data).phoneme_error_rate == 0
+
+
+def test_compare_marks_words_that_espeak_phonemized_as_foreign():
+    words = ["der", "login"]
+    groups = [["d", "ɛ", "ɾ"], ["l", "ɒ", "ɡ", "ɪ", "n"]]
+    heard = ["d", "ɛ", "ɾ", "l", "ɔ", "k", "ɪ", "n"]
+    diff = ph.compare(words, groups, heard, foreign_positions={1})
+    assert diff["errors"][0]["word"] == "login" and diff["errors"][0]["foreign"] is True
+
+
+def test_clean_group_reports_language_switch():
+    assert ph.is_foreign(["(en)", "l", "ˈɒ", "ɡ", "ɪ", "n", "(de)"]) is True
+    assert ph.is_foreign(["h", "ɑː", "b", "ə"]) is False

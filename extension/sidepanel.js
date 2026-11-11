@@ -144,16 +144,13 @@ function renderPronunciation(p) {
     const li = document.createElement("li");
     const word = document.createElement("b");
     word.textContent = f.word;
-    const ipa = document.createElement("span");
-    ipa.className = "ipa";
-    ipa.textContent = `: erwartet /${f.expected}/, gehört /${f.actual || "–"}/`;
-    li.append(word, ipa);
-    if (f.phone_subs && f.phone_subs.length) {
-      const subs = document.createElement("span");
-      subs.className = "subs small";
-      subs.textContent = " " + f.phone_subs.map(([a, b]) => `${a} → ${b}`).join(", ");
-      li.appendChild(subs);
-    }
+    const hint = document.createElement("span");
+    hint.className = "hint";
+    hint.textContent = ` – ${f.hint || "klang anders als erwartet."}`;
+    const ipa = document.createElement("div");
+    ipa.className = "ipa muted small";
+    ipa.textContent = `Lautschrift: erwartet /${f.expected}/, gehört /${f.actual || "–"}/`;
+    li.append(word, hint, ipa);
     list.appendChild(li);
   }
 }

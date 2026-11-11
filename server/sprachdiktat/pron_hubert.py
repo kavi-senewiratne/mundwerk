@@ -85,6 +85,11 @@ def split_phones(ipa: str) -> list[list[str]]:
     return [w for w in words if w]
 
 
+def is_foreign(phones: list[str]) -> bool:
+    """espeak hat für dieses Wort die Sprache gewechselt (»(en) … (de)«): kein deutsches Wort."""
+    return any(_MARKER_RE.match(p) for p in phones)
+
+
 def clean_group(phones: list[str]) -> list[str]:
     """Erwartete Laute eines Wortes aus phonemizer: Marker weg, dann wie die gehörten Laute neu zerlegen."""
     return _phones_of(list("".join(p for p in phones if not _MARKER_RE.match(p))))
@@ -192,7 +197,8 @@ def _phone_reports(group, actual, matched, plausibility: Plausibility | None, ne
 
 
 def compare(words: list[str], groups: list[list[str]], heard: list[str],
-            plausibility: Plausibility | None = None, heard_confidence: list[float] | None = None) -> dict:
+            plausibility: Plausibility | None = None, heard_confidence: list[float] | None = None,
+            foreign_positions: set[int] | None = None) -> dict:
     """Vergleicht gehörte Laute mit den erwarteten pro Wort; Ergebnis im Format von ``differences``.
 
     ``plausibility(phone, heard_indices)`` liefert optional, wie plausibel ``phone`` an der Stelle der
@@ -228,6 +234,7 @@ def compare(words: list[str], groups: list[list[str]], heard: list[str],
                 "actual_word": "",
                 "phone_distance": distance,
                 "confidence": round(min(1.0, max(edits / len(group), edits / PHONE_ERROR_MIN_EDITS)), 3),
+                "foreign": position in (foreign_positions or ()),
                 "phones": reports,
             })
             words_with_errors.append(word)
@@ -259,13 +266,14 @@ def build_result(words, groups, heard, transcribe: str, lang: str, model_id: str
 # --- Erwartete Laute (espeak-ng über phonemizer) --------------------------------------------------------
 
 @lru_cache(maxsize=1024)
-def expected_phones(text: str, lang: str = "de") -> tuple[tuple[str, ...], tuple[tuple[str, ...], ...]]:
+def expected_phones(text: str, lang: str = "de") -> tuple[tuple[str, ...], tuple[tuple[str, ...], ...], frozenset[int]]:
+    """``(Wörter, Laute pro Wort, Positionen fremdsprachiger Wörter)`` aus espeak-ng."""
     from phonemizer import phonemize
     from phonemizer.separator import Separator
 
     words = tuple(w.lower() for w in _WORD_RE.findall(text))
     if not words:
-        return (), ()
+        return (), (), frozenset()
     sep = Separator(phone=" ", word=" | ", syllable="")
     try:
         out = phonemize(" ".join(words), language=lang, backend="espeak", strip=True,
@@ -282,7 +290,8 @@ def expected_phones(text: str, lang: str = "de") -> tuple[tuple[str, ...], tuple
                                      with_stress=False, separator=Separator(phone=" ", word="", syllable="")).split())
             except Exception:  # noqa: BLE001
                 raw.append([])
-    return words, tuple(tuple(clean_group(g)) for g in raw)
+    foreign = frozenset(i for i, g in enumerate(raw) if is_foreign(g))
+    return words, tuple(tuple(clean_group(g)) for g in raw), foreign
 
 
 # --- Erkennung (HuBERT, CTC) ---------------------------------------------------------------------------
@@ -401,9 +410,10 @@ def assess(audio_path: str, text: str, lang: str = "de", model_id: str = MODEL_I
 
     waveform, _ = librosa.load(audio_path, sr=SAMPLING_RATE, mono=True)
     rec = recognize(waveform, model_id)
-    words, groups = expected_phones(text, lang)
+    words, groups, foreign = expected_phones(text, lang)
     return build_result(list(words), [list(g) for g in groups], rec.phones, rec.transcribe, lang, model_id,
-                        plausibility=posterior_plausibility(rec), heard_confidence=rec.confidences)
+                        plausibility=posterior_plausibility(rec), heard_confidence=rec.confidences,
+                        foreign_positions=set(foreign))
 
 
 def main(argv=None) -> int:

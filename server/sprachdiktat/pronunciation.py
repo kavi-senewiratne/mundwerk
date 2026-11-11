@@ -96,6 +96,34 @@ def assess(wav_path: Path, text: str, lang: str = "de", timeout_s: float = 300) 
 _default_assess = assess
 
 
+# Laute, die Erkenner und espeak unterschiedlich schreiben, aber derselbe deutsche Laut sind.
+_SAME_PHONE = {"ɾ": "r", "ʁ": "r", "ɹ": "r", "ɐ": "ɜ", "ɔʏ": "ɔø", "ɔɪ": "ɔø"}
+
+# Deutsche Beschreibung der Laute für Lerner (Beispielwörter statt Lautschrift).
+PHONE_NAMES = {
+    "ç": "ch wie in »ich«", "x": "ch wie in »ach«", "ʃ": "sch", "s": "scharfes s wie in »Haus«",
+    "z": "weiches s wie in »Sonne«", "ts": "z wie in »Zeit«", "tʃ": "tsch", "dʒ": "dsch wie in »Dschungel«",
+    "pf": "pf", "ŋ": "ng wie in »lang«", "r": "r", "j": "j", "v": "w", "f": "f", "h": "h", "l": "l", "m": "m",
+    "n": "n", "p": "p", "b": "b", "t": "t", "d": "d", "k": "k", "ɡ": "g", "g": "g", "ʔ": "ʔ",
+    "ɪ": "kurzes i wie in »bitte«", "i": "langes i wie in »Liebe«", "ʏ": "kurzes ü wie in »Hütte«",
+    "y": "langes ü wie in »müde«", "œ": "kurzes ö wie in »können«", "ø": "langes ö wie in »schön«",
+    "ɛ": "kurzes e wie in »Bett«", "e": "langes e wie in »geben«", "ə": "unbetontes e wie in »bitte«",
+    "ɜ": "er-Endung wie in »Lehrer«", "a": "kurzes a wie in »Mann«", "ɑ": "langes a wie in »Vater«",
+    "ɔ": "kurzes o wie in »offen«", "o": "langes o wie in »Boot«", "ʊ": "kurzes u wie in »Mutter«",
+    "u": "langes u wie in »gut«", "aɪ": "ei", "aʊ": "au", "ɔø": "eu", "ɒ": "offenes o wie im Englischen",
+}
+
+
+def _canon(phone: str) -> str:
+    phone = phone.replace("ː", "")
+    return _SAME_PHONE.get(phone, phone)
+
+
+def describe_phone(phone: str) -> str:
+    """Laut als deutsche Beschreibung mit Beispielwort; unbekannte Symbole bleiben stehen."""
+    return PHONE_NAMES.get(_canon(phone), phone)
+
+
 @dataclass
 class WordError:
     word: str
@@ -103,6 +131,20 @@ class WordError:
     actual: str
     confidence: float | None = None
     phone_subs: list[tuple[str, str]] = field(default_factory=list)
+    missing: list[str] = field(default_factory=list)
+    n_phones: int = 0
+    phone_distance: int | None = None
+    foreign: bool = False
+
+    def hint(self) -> str:
+        """Ein deutscher Satz, den ein Lerner versteht: »Das ch wie in »ich« klang wie sch.«"""
+        parts = [f"das {describe_phone(exp)} klang wie {describe_phone(act)}" for exp, act in self.phone_subs]
+        if self.missing:
+            parts.append("nicht zu hören: " + ", ".join(describe_phone(p) for p in self.missing))
+        if not parts:
+            return "Klang anders als erwartet."
+        text = "; ".join(parts)
+        return text[0].upper() + text[1:] + "."
 
 
 @dataclass
@@ -124,11 +166,14 @@ def parse_assessment(data: dict) -> Assessment:
     diff = data.get("differences") or data
     errors = []
     for e in diff.get("errors") or []:
-        subs = []
-        for p in e.get("phones") or e.get("phonemes") or []:
+        subs, missing = [], []
+        phones = e.get("phones") or e.get("phonemes") or []
+        for p in phones:
             exp, act = _pick(p, "expected", "expected_phone"), _pick(p, "actual", "heard", "actual_phone")
-            if exp and act and exp != act:
+            if exp and act and _canon(exp) != _canon(act):
                 subs.append((exp, act))
+            elif exp and not act:
+                missing.append(exp)
         errors.append(
             WordError(
                 word=str(_pick(e, "word", "expected_word", default="?")),
@@ -136,6 +181,10 @@ def parse_assessment(data: dict) -> Assessment:
                 actual=str(_pick(e, "actual_ipa", "actual", "heard", default="")),
                 confidence=_pick(e, "confidence"),
                 phone_subs=subs,
+                missing=missing,
+                n_phones=len(phones),
+                phone_distance=_pick(e, "phone_distance"),
+                foreign=bool(e.get("foreign")),
             )
         )
     return Assessment(
@@ -144,6 +193,20 @@ def parse_assessment(data: dict) -> Assessment:
         errors=errors,
         recognizer=_pick(data, "recognizer"),
     )
+
+
+# Ein Wort, bei dem (fast) kein Laut passt, wurde nicht anders ausgesprochen, sondern nicht erkannt
+# (englisches Wort, abgeschnittene Aufnahme, Zuordnungsfehler): ab diesem Anteil wird es nicht gewertet.
+UNRECOGNISED_SHARE = 0.75
+
+
+def classify(err: WordError) -> str:
+    """``ok`` (Befund zeigen), ``foreign`` (espeak hat das Wort als fremdsprachig erkannt) oder ``unrecognised``."""
+    if err.foreign:
+        return "foreign"
+    if err.phone_distance is not None and err.n_phones and err.phone_distance >= max(2, UNRECOGNISED_SHARE * err.n_phones):
+        return "unrecognised"
+    return "ok"
 
 
 @dataclass
@@ -166,7 +229,7 @@ class DaySummary:
         if self.top_phone_subs:
             lines.append("Wiederkehrende Laut-Abweichungen (erwartet → gehört, Anzahl):")
             for (exp, act), n in self.top_phone_subs:
-                lines.append(f"- /{exp}/ → /{act}/: {n}×")
+                lines.append(f"- /{exp}/ ({describe_phone(exp)}) → /{act}/ ({describe_phone(act)}): {n}×")
         if self.top_words:
             lines.append("Häufig auffällige Wörter:")
             for w, n in self.top_words:
@@ -209,6 +272,8 @@ def summarize_day(
         if a.phoneme_error_rate is not None:
             rates.append(float(a.phoneme_error_rate))
         for err in a.errors:
+            if classify(err) != "ok":
+                continue
             word_counter[err.word.lower()] += 1
             for sub in err.phone_subs:
                 phone_counter[sub] += 1
@@ -259,18 +324,24 @@ LIVE_MIN_CONFIDENCE = 0.8
 def live_findings(data: dict) -> dict:
     """Befunde eines Erkenner-Laufs für die Seitenleiste: nur sichere Wortbefunde, kompakt."""
     a = parse_assessment(data)
-    findings = [
-        {
+    findings, skipped = [], {"foreign": [], "unrecognised": []}
+    for e in a.errors:
+        kind = classify(e)
+        if kind != "ok":
+            skipped[kind].append(e.word)
+            continue
+        if (e.confidence or 0) < LIVE_MIN_CONFIDENCE:
+            continue
+        findings.append({
             "word": e.word,
+            "hint": e.hint(),
             "expected": e.expected,
             "actual": e.actual,
             "confidence": e.confidence,
             "phone_subs": [list(sub) for sub in e.phone_subs],
-        }
-        for e in a.errors
-        if (e.confidence or 0) >= LIVE_MIN_CONFIDENCE
-    ]
-    return {"recognizer": a.recognizer, "phoneme_error_rate": a.phoneme_error_rate, "findings": findings}
+            "missing": list(e.missing),
+        })
+    return {"recognizer": a.recognizer, "phoneme_error_rate": a.phoneme_error_rate, "findings": findings, "skipped": skipped}
 
 
 class PronunciationWorker:

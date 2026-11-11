@@ -39,8 +39,17 @@ const FAKE_PRON = {
   recognizer: "q1805/hubert_large-german-IPA-v2",
   phoneme_error_rate: 0.11,
   findings: [
-    { word: "nachrichten", expected: "naxrɪçtən", actual: "nakɾɪstən", confidence: 1.0, phone_subs: [["x", "k"], ["ç", "s"]] },
+    {
+      word: "nachrichten",
+      hint: "Das ch wie in »ach« klang wie k; das ch wie in »ich« klang wie scharfes s wie in »Haus«.",
+      expected: "naxrɪçtən",
+      actual: "nakɾɪstən",
+      confidence: 1.0,
+      phone_subs: [["x", "k"], ["ç", "s"]],
+      missing: [],
+    },
   ],
+  skipped: { foreign: ["login"], unrecognised: ["folks"] },
 };
 
 function startFakeServer() {
