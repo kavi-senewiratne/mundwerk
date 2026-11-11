@@ -8,11 +8,16 @@ chrome.runtime.onInstalled.addListener(async () => {
   // offene Tabs. Das holen wir hier nach; content.js schützt sich selbst vor Doppelstart.
   try {
     const tabs = await chrome.tabs.query({ url: ["http://*/*", "https://*/*"] });
-    await Promise.allSettled(
-      tabs.map((t) =>
-        chrome.scripting.executeScript({ target: { tabId: t.id, allFrames: true }, files: ["content.js"] }),
-      ),
-    );
+    for (const t of tabs) {
+      // Einzeln und ohne allFrames: ein gesperrter Rahmen (z. B. Web Store, PDF) soll
+      // nicht den ganzen Tab verhindern; Unterrahmen holt sich das Skript beim nächsten Laden.
+      if (/^https:\/\/chrome(web)?store\.google\.com/.test(t.url || "")) continue;
+      try {
+        await chrome.scripting.executeScript({ target: { tabId: t.id }, files: ["content.js"] });
+      } catch (_) {
+        /* Tab erlaubt keine Injektion */
+      }
+    }
   } catch (_) {
     /* z. B. keine Tabs */
   }

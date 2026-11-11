@@ -11,13 +11,18 @@
   const DEFAULT_PTT = "ControlLeft";
   let pttCode = DEFAULT_PTT;
   try {
-    chrome.storage.local.get("pttCode").then((r) => {
-      if (r && r.pttCode) pttCode = r.pttCode;
-    });
+    chrome.storage.local
+      .get("pttCode")
+      .then((r) => {
+        if (r && r.pttCode) pttCode = r.pttCode;
+      })
+      .catch(() => {});
     chrome.storage.onChanged.addListener((ch, area) => {
       if (area === "local" && ch.pttCode) pttCode = ch.pttCode.newValue || DEFAULT_PTT;
     });
-  } catch (_) {}
+  } catch (_) {
+    /* Rahmen ohne Erweiterungs-Zugriff oder Erweiterung neu geladen */
+  }
   let holding = false;
   let target = null;
   let pressedAt = 0;
@@ -184,7 +189,7 @@
     return { inserted: el.innerHTML !== before, reason: "contenteditable" };
   }
 
-  chrome.runtime.onMessage.addListener((msg, _sender, respond) => {
+  function onInsert(msg, _sender, respond) {
     if (msg?.type !== "insert") return;
     let el = target && target.isConnected ? target : deepActiveElement();
     if (forcePaste()) {
@@ -196,5 +201,11 @@
     } catch (e) {
       respond({ inserted: false, reason: String(e) });
     }
-  });
+  }
+
+  try {
+    chrome.runtime.onMessage.addListener(onInsert);
+  } catch (_) {
+    /* kein Erweiterungs-Kontext in diesem Rahmen */
+  }
 })();
