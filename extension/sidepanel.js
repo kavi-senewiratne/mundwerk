@@ -180,13 +180,25 @@ async function loadToday() {
   }
 }
 
+// --- Taste wählen -----------------------------------------------------------------------
+const PTT_NAMES = { ControlLeft: "linke Strg", ShiftRight: "rechte Shift", ControlRight: "rechte Strg", AltRight: "rechte Alt", ContextMenu: "Menü", Pause: "Pause", ScrollLock: "Rollen" };
+function renderPtt(code) {
+  $("ptt-select").value = code;
+  $("ptt-label").textContent = PTT_NAMES[code] || code;
+}
+$("ptt-select").addEventListener("change", async (e) => {
+  await chrome.storage.local.set({ pttCode: e.target.value });
+  renderPtt(e.target.value);
+});
+
 // --- Start --------------------------------------------------------------------------
 (async () => {
   try {
     const r = await chrome.runtime.sendMessage({ type: "get-server-url" });
     if (r?.url) serverBase = r.url;
   } catch (_) {}
-  const { state, history } = await chrome.storage.local.get(["state", "history"]);
+  const { state, history, pttCode } = await chrome.storage.local.get(["state", "history", "pttCode"]);
+  renderPtt(pttCode || "ControlLeft");
   renderState(state);
   renderHistory(history);
   checkMic();

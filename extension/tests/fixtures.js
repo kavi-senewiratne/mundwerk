@@ -103,9 +103,9 @@ const test = base.extend({
 });
 
 async function dictate(page, holdMs = 700) {
-  await page.keyboard.down("ControlRight");
+  await page.keyboard.down("ControlLeft");
   await page.waitForTimeout(holdMs);
-  await page.keyboard.up("ControlRight");
+  await page.keyboard.up("ControlLeft");
 }
 
 module.exports = { test, expect, dictate, launchWithExtension, FAKE_RESULT, FIXTURE_WAV, fs };

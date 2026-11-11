@@ -96,10 +96,10 @@ test("Seitenleiste zeigt Aufnahme-Anzeige während die Taste gehalten wird", asy
   await panel.goto(`chrome-extension://${ext.extensionId}/sidepanel.html`);
   await page.bringToFront();
   await page.locator("#ta").click();
-  await page.keyboard.down("ControlRight");
+  await page.keyboard.down("ControlLeft");
   await expect(panel.locator("#rec")).toBeVisible({ timeout: 5000 });
   await page.waitForTimeout(500);
-  await page.keyboard.up("ControlRight");
+  await page.keyboard.up("ControlLeft");
   await expect(panel.locator("#rec")).toBeHidden({ timeout: 5000 });
 });
 
@@ -114,4 +114,47 @@ test("Server nicht erreichbar: Fehler in der Seitenleiste, nichts eingefügt", a
   await dictate(page);
   await expect(panel.locator("#error")).toContainText("Server", { timeout: 15_000 });
   await expect(page.locator("#ta")).toHaveValue("");
+});
+
+
+test("Andere Taste während des Haltens bricht das Diktat ab (Tastenkürzel)", async ({ ext, fake }) => {
+  const page = await ext.context.newPage();
+  await page.goto(ext.pageUrl);
+  await page.locator("#ta").click();
+  await page.keyboard.down("ControlLeft");
+  await page.waitForTimeout(400);
+  await page.keyboard.press("KeyA");
+  await page.waitForTimeout(400);
+  await page.keyboard.up("ControlLeft");
+  await page.waitForTimeout(1500);
+  expect(fake.calls.some((c) => c.url === "/dictate")).toBe(false);
+  await expect(page.locator("#ta")).toHaveValue(""); // Strg+A = alles markieren, kein Diktat
+});
+
+test("Strg+Klick während des Haltens bricht das Diktat ab", async ({ ext, fake }) => {
+  const page = await ext.context.newPage();
+  await page.goto(ext.pageUrl);
+  await page.locator("#ta").click();
+  await page.keyboard.down("ControlLeft");
+  await page.waitForTimeout(400);
+  await page.locator("#plain").click();
+  await page.waitForTimeout(400);
+  await page.keyboard.up("ControlLeft");
+  await page.waitForTimeout(1500);
+  expect(fake.calls.some((c) => c.url === "/dictate")).toBe(false);
+});
+
+test("Taste lässt sich in der Seitenleiste umstellen", async ({ ext }) => {
+  const panel = await ext.context.newPage();
+  await panel.goto(`chrome-extension://${ext.extensionId}/sidepanel.html`);
+  await panel.locator("#ptt-select").selectOption("ControlRight");
+  await expect(panel.locator("#ptt-label")).toHaveText("rechte Strg");
+  const page = await ext.context.newPage();
+  await page.goto(ext.pageUrl);
+  await page.bringToFront();
+  await page.locator("#ta").click();
+  await page.keyboard.down("ControlRight");
+  await page.waitForTimeout(700);
+  await page.keyboard.up("ControlRight");
+  await expect(page.locator("#ta")).not.toHaveValue("", { timeout: 15_000 });
 });

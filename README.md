@@ -1,6 +1,6 @@
 # Mach das!
 
-Rechte **Strg**-Taste gedrückt halten, auf Deutsch sprechen, loslassen. Die
+Linke **Strg**-Taste gedrückt halten (in der Seitenleiste umstellbar; eine weitere Taste, Klick oder Mausrad während des Haltens bricht ab), auf Deutsch sprechen, loslassen. Die
 englische, formatierte Fassung landet im fokussierten Eingabefeld im Browser.
 Die deutsche Korrektur erscheint in der Chrome-Seitenleiste. Abends gibt es
 einen Tagesbericht mit den häufigsten Fehlern, neuen Wörtern und
@@ -56,7 +56,7 @@ Seitenleiste öffnen und auf „Mikrofon erlauben" klicken.
 
 ## Bedienung
 
-- **Diktieren:** In ein Feld klicken, rechte Strg-Taste halten, sprechen, loslassen. Nach etwa fünf Sekunden steht der englische Text im Feld. Rückgängig mit Strg+Z.
+- **Diktieren:** In ein Feld klicken, linke Strg-Taste halten, sprechen, loslassen. Nach etwa fünf Sekunden steht der englische Text im Feld. Rückgängig mit Strg+Z.
 - **Ohne Feld / Google Docs:** Der Text kommt über die Zwischenablage und ein simuliertes Strg+V. Die alte Zwischenablage wird danach wiederhergestellt.
 - **Seitenleiste:** Reiter „Jetzt" (Korrektur, Übersetzung, Transkript), „Verlauf", „Heute" (Fehlerstatistik, Tagesbericht).
 - **Tagesbericht von Hand:** `cd server && .venv/bin/python -m sprachdiktat.report`

@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "Mach das!",
   "version": "0.1.0",
-  "description": "Rechte Strg-Taste halten, Deutsch sprechen, Englisch im Eingabefeld. Deutschkorrektur in der Seitenleiste.",
+  "description": "Linke Strg-Taste halten, Deutsch sprechen, Englisch im Eingabefeld. Deutschkorrektur in der Seitenleiste.",
   "permissions": [
     "sidePanel",
     "storage",

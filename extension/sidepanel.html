@@ -30,7 +30,17 @@
   </nav>
 
   <section id="tab-now" class="tab active">
-    <div id="empty" class="muted">Rechte <kbd>Strg</kbd>-Taste gedrückt halten, auf Deutsch sprechen, loslassen.</div>
+    <div id="empty" class="muted">Taste <kbd id="ptt-label">linke Strg</kbd> gedrückt halten, auf Deutsch sprechen, loslassen.</div>
+    <div class="muted small" style="margin-top:8px">
+      Taste: <select id="ptt-select">
+        <option value="ShiftRight">rechte Shift</option>
+        <option value="ControlRight">rechte Strg</option>
+        <option value="AltRight">rechte Alt / AltGr</option>
+        <option value="ContextMenu">Menü-Taste</option>
+        <option value="Pause">Pause</option>
+        <option value="ScrollLock">Rollen</option>
+      </select>
+    </div>
     <div id="last" hidden>
       <div class="card">
         <h3>🇩🇪 Deutsche Korrektur</h3>

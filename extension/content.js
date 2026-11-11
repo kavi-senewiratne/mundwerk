@@ -8,7 +8,16 @@
     document.documentElement.dataset.machDas = "1";
   } catch (_) {}
 
-  const PTT_CODE = "ControlRight";
+  const DEFAULT_PTT = "ControlLeft";
+  let pttCode = DEFAULT_PTT;
+  try {
+    chrome.storage.local.get("pttCode").then((r) => {
+      if (r && r.pttCode) pttCode = r.pttCode;
+    });
+    chrome.storage.onChanged.addListener((ch, area) => {
+      if (area === "local" && ch.pttCode) pttCode = ch.pttCode.newValue || DEFAULT_PTT;
+    });
+  } catch (_) {}
   let holding = false;
   let target = null;
   let pressedAt = 0;
@@ -65,7 +74,12 @@
   window.addEventListener(
     "keydown",
     (e) => {
-      if (e.code !== PTT_CODE || e.repeat || holding) return;
+      if (e.code !== pttCode) {
+        // Andere Taste während des Haltens: das ist ein Tastenkürzel, kein Diktat.
+        if (holding && !e.repeat) release(true);
+        return;
+      }
+      if (e.repeat || holding) return;
       holding = true;
       pressedAt = Date.now();
       target = deepActiveElement();
@@ -82,8 +96,11 @@
     send({ type: cancel || heldMs < 300 ? "ptt-cancel" : "ptt-stop", heldMs });
   }
 
-  window.addEventListener("keyup", (e) => e.code === PTT_CODE && release(false), true);
+  window.addEventListener("keyup", (e) => e.code === pttCode && release(false), true);
   window.addEventListener("blur", () => release(false));
+  // Strg+Klick oder Strg+Mausrad sind ebenfalls Kürzel, kein Diktat.
+  window.addEventListener("mousedown", () => holding && release(true), true);
+  window.addEventListener("wheel", () => holding && release(true), { capture: true, passive: true });
 
   // --- Einfügen -------------------------------------------------------------
 

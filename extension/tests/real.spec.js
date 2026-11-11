@@ -40,9 +40,9 @@ test("@real Deutsche Aufnahme landet als englischer Text im textarea", async () 
     await page.bringToFront();
     await page.locator("#ta").click();
 
-    await page.keyboard.down("ControlRight");
+    await page.keyboard.down("ControlLeft");
     await page.waitForTimeout(8500); // Fixture ist 7,1 s lang
-    await page.keyboard.up("ControlRight");
+    await page.keyboard.up("ControlLeft");
 
     await expect(page.locator("#ta")).not.toHaveValue("", { timeout: 60_000 });
     const value = await page.locator("#ta").inputValue();

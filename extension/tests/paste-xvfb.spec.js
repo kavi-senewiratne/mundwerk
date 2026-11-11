@@ -98,9 +98,9 @@ test("@xvfb docs.google.com-Seite: Text kommt per xdotool-Ctrl+V an, Zwischenabl
     expect(wid).not.toBe("");
     execSync(`xdotool windowactivate --sync ${wid} || xdotool windowfocus --sync ${wid}`, { timeout: 10000 });
     await page.locator("#ta").click();
-    await page.keyboard.down("ControlRight");
+    await page.keyboard.down("ControlLeft");
     await page.waitForTimeout(8500);
-    await page.keyboard.up("ControlRight");
+    await page.keyboard.up("ControlLeft");
 
     await expect(page.locator("#ta")).not.toHaveValue("", { timeout: 60_000 });
     const value = await page.locator("#ta").inputValue();

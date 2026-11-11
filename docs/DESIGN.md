@@ -33,7 +33,7 @@ Chrome-Erweiterung (MV3)                 Lokaler Server (Python, localhost:7731)
 |---|---|---|
 | 1 | LLM-Zugang | Lokaler Server ruft `claude -p` auf (kein API-Schlüssel, Firmen-Login). Hook abgeschaltet mit `--setting-sources ""`. |
 | 2 | Spracherkennung | faster-whisper large-v3 auf RTX 5080, Sprachhinweis `de`, Fachwort-Prompt. |
-| 3 | Aufnahme | Gedrückthalten (push-to-talk) der **rechten Ctrl-Taste**; Content-Script überwacht keydown/keyup. |
+| 3 | Aufnahme | Gedrückthalten (push-to-talk) der **linken Strg-Taste** (Nutzerwunsch 2026-11-11; Laptop hat keine rechte Strg). In der Seitenleiste umstellbar. Andere Taste, Klick oder Mausrad während des Haltens bricht ab, damit Tastenkürzel normal bleiben. |
 | 4 | Formatierung | Pro Feldtyp: HTML in `contenteditable`, Markdown/Text in `textarea`/`input`. Stilregeln: fette Einleitungsphrase in Stichpunkten, Tabellen nur für Strukturiertes, keine Emojis. |
 | 4b | Apps | Gmail, Jira, Confluence, GitHub, Bitbucket, Google Docs/Slides/Sheets. |
 | 5 | Einfügen | Zuerst direkt ins fokussierte Feld, Ergebnis prüfen; bei Fehlschlag Zwischenablage + Ctrl+V über Server (xclip/xdotool, alte Zwischenablage wird wiederhergestellt). |
