@@ -11,7 +11,8 @@ from sprachdiktat.claude_cli import ClaudeCLIError
 from sprachdiktat.journal import Journal
 from sprachdiktat.llm import LLM
 from sprachdiktat.paste import PasteError, SystemPaster
-from sprachdiktat.pipeline import run_pipeline
+from sprachdiktat.pipeline import markdown_to_html, run_pipeline
+from sprachdiktat.report import generate_report, report_path
 from sprachdiktat.transcriber import Transcriber
 
 log = logging.getLogger(__name__)
@@ -98,5 +99,24 @@ def create_app(
     def journal_today():
         entries = journal.entries_for(date.today().isoformat())
         return {"entries": [asdict(e) for e in reversed(entries)]}
+
+    @app.get("/report/today")
+    def report_today():
+        path = report_path(journal, date.today().isoformat())
+        if not path.exists():
+            raise HTTPException(status_code=404, detail="Noch kein Tagesbericht")
+        md = path.read_text(encoding="utf-8")
+        return {"markdown": md, "html": markdown_to_html(md)}
+
+    @app.post("/report/generate")
+    def report_generate(day: str | None = None):
+        try:
+            path = generate_report(journal, llm, day, notify=False)
+        except ClaudeCLIError as e:
+            raise HTTPException(status_code=502, detail=f"Claude nicht erreichbar: {e}")
+        if path is None:
+            raise HTTPException(status_code=404, detail="Keine Diktate an diesem Tag")
+        md = path.read_text(encoding="utf-8")
+        return {"markdown": md, "html": markdown_to_html(md)}
 
     return app

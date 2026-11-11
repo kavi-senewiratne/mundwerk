@@ -1,0 +1,9 @@
+[Unit]
+Description=Mach das! – Tagesbericht täglich um 18:00
+
+[Timer]
+OnCalendar=*-*-* 18:00:00
+Persistent=true
+
+[Install]
+WantedBy=timers.target

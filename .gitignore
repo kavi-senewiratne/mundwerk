@@ -10,3 +10,4 @@ test-results/
 playwright-report/
 *.onnx
 *.onnx.json
+.venv-pron/

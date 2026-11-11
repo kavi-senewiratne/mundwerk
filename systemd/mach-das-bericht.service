@@ -1,0 +1,9 @@
+[Unit]
+Description=Mach das! – Tagesbericht erzeugen
+
+[Service]
+Type=oneshot
+WorkingDirectory=%h/software-development/sprachdiktat/server
+ExecStart=%h/software-development/sprachdiktat/server/.venv/bin/python -m sprachdiktat.report
+Environment=DISPLAY=:1
+Environment=PATH=%h/.local/bin:/usr/local/bin:/usr/bin:/bin

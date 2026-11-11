@@ -1,0 +1,16 @@
+[Unit]
+Description=Mach das! – Diktat-Server (Whisper + Claude)
+After=graphical-session.target
+
+[Service]
+Type=simple
+WorkingDirectory=%h/software-development/sprachdiktat/server
+ExecStart=%h/software-development/sprachdiktat/server/.venv/bin/python -m sprachdiktat
+Restart=on-failure
+RestartSec=5
+# Für xclip/xdotool (Zwischenablage-Fallback) und claude-Login
+Environment=DISPLAY=:1
+Environment=PATH=%h/.local/bin:/usr/local/bin:/usr/bin:/bin
+
+[Install]
+WantedBy=default.target

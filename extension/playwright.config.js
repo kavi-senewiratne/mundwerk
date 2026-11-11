@@ -9,7 +9,8 @@ module.exports = defineConfig({
   reporter: [["list"]],
   use: { trace: "retain-on-failure" },
   projects: [
-    { name: "fake-server", testMatch: /.*\.spec\.js/, grepInvert: /@real/ },
+    { name: "fake-server", testMatch: /.*\.spec\.js/, grepInvert: /@real|@xvfb/ },
     { name: "real-server", testMatch: /.*\.spec\.js/, grep: /@real/ },
+    { name: "xvfb", testMatch: /.*\.spec\.js/, grep: /@xvfb/ },
   ],
 });
