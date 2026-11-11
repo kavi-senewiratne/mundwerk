@@ -48,7 +48,7 @@ def make_paster(runner):
 def test_paste_offers_html_and_text_then_sends_ctrl_v_and_restores(tmp_path):
     FakeOwner.instances.clear()
     runner = FakeRunner()
-    app = create_app(transcriber=FakeTranscriber(), llm=FakeLLM(), data_dir=tmp_path, paster=make_paster(runner))
+    app = create_app(transcriber=FakeTranscriber(), llm=FakeLLM(), data_dir=tmp_path, paster=make_paster(runner), pronunciation=False)
     client = TestClient(app)
 
     r = client.post("/paste", json={"text": "hello **x**", "html": "<p>hello <strong>x</strong></p>"})
@@ -70,7 +70,7 @@ def test_paste_offers_html_and_text_then_sends_ctrl_v_and_restores(tmp_path):
 
 
 def test_paste_without_text_is_rejected(tmp_path):
-    app = create_app(transcriber=FakeTranscriber(), llm=FakeLLM(), data_dir=tmp_path, paster=make_paster(FakeRunner()))
+    app = create_app(transcriber=FakeTranscriber(), llm=FakeLLM(), data_dir=tmp_path, paster=make_paster(FakeRunner()), pronunciation=False)
     r = TestClient(app).post("/paste", json={"text": "", "html": ""})
     assert r.status_code == 400
 

@@ -43,7 +43,7 @@ class FakeLLM:
 def parts(tmp_path):
     transcriber = FakeTranscriber()
     llm = FakeLLM()
-    app = create_app(transcriber=transcriber, llm=llm, data_dir=tmp_path)
+    app = create_app(transcriber=transcriber, llm=llm, data_dir=tmp_path, pronunciation=False)
     return TestClient(app), transcriber, llm
 
 
@@ -80,7 +80,7 @@ def test_dictate_passes_transcript_and_app_context_to_llm(parts):
 def test_empty_transcript_skips_llm_and_returns_nothing_to_insert(tmp_path):
     transcriber = FakeTranscriber(text="")
     llm = FakeLLM()
-    client = TestClient(create_app(transcriber=transcriber, llm=llm, data_dir=tmp_path))
+    client = TestClient(create_app(transcriber=transcriber, llm=llm, data_dir=tmp_path, pronunciation=False))
     body = post_dictate(client).json()
     assert body["english_markdown"] == ""
     assert body["english_html"] == ""
@@ -94,7 +94,7 @@ class GarbageLLM:
 
 
 def test_unparseable_llm_answer_gives_502_with_message(tmp_path):
-    client = TestClient(create_app(transcriber=FakeTranscriber(), llm=GarbageLLM(), data_dir=tmp_path))
+    client = TestClient(create_app(transcriber=FakeTranscriber(), llm=GarbageLLM(), data_dir=tmp_path, pronunciation=False))
     response = post_dictate(client)
     assert response.status_code == 502
     assert "JSON" in response.json()["detail"]

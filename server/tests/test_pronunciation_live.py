@@ -1,0 +1,112 @@
+"""Sofort-Aussprachehinweise: Analyse im Hintergrund nach jedem Diktat, Abruf pro Eintrag."""
+
+import threading
+import time
+from datetime import datetime
+
+from fastapi.testclient import TestClient
+
+from sprachdiktat import pronunciation as pron
+from sprachdiktat.app import create_app
+from sprachdiktat.journal import Journal
+from sprachdiktat.pipeline import Correction, DictationResult
+from tests.test_dictate import FakeLLM, FakeTranscriber, post_dictate
+from tests.test_pronunciation import OPENPRONOUNCE_JSON
+
+
+def test_live_findings_keep_only_confident_word_errors():
+    out = pron.live_findings(dict(OPENPRONOUNCE_JSON, recognizer="hubert-test"))
+    assert out["recognizer"] == "hubert-test"
+    assert out["phoneme_error_rate"] == 0.18
+    assert [f["word"] for f in out["findings"]] == ["ich"]  # getestet hat confidence 0.6
+    assert out["findings"][0] == {"word": "ich", "expected": "ɪç", "actual": "ɪʃ", "confidence": 0.9, "phone_subs": [["ç", "ʃ"]]}
+
+
+def record(journal, text="ich habe das getestet", wav=b"RIFFx"):
+    return journal.record(
+        DictationResult(transcript=text, english_markdown="x", english_html="<p>x</p>",
+                        correction=Correction(reformulation=text), error_tags=[]),
+        app="jira", field_kind="textarea", wav_bytes=wav, now=datetime.now().astimezone(),
+    )
+
+
+def test_worker_analyses_in_background_and_writes_result_file(tmp_path):
+    journal = Journal(tmp_path)
+    gate = threading.Event()
+    seen = []
+
+    def assess(wav_path, text, lang="de"):
+        seen.append((wav_path, text, lang))
+        gate.wait(5)
+        return OPENPRONOUNCE_JSON
+
+    worker = pron.PronunciationWorker(journal, assess=assess)
+    entry = record(journal)
+    assert worker.status(entry.id) == "unknown"
+    assert worker.submit(entry) is True
+    assert worker.status(entry.id) == "pending"
+    gate.set()
+    assert worker.wait(timeout=5)
+    assert worker.status(entry.id) == "done"
+    assert seen[0] == (journal.audio_dir / entry.audio_file, "ich habe das getestet", "de")
+    result = worker.result(entry.id)
+    assert result["id"] == entry.id
+    assert [f["word"] for f in result["findings"]] == ["ich"]
+    assert (tmp_path / "journal" / "aussprache" / f"{entry.id}.json").exists()
+
+
+def test_worker_records_failure_instead_of_dying(tmp_path):
+    journal = Journal(tmp_path)
+
+    def assess(wav_path, text, lang="de"):
+        raise RuntimeError("Modell fehlt")
+
+    worker = pron.PronunciationWorker(journal, assess=assess)
+    first = record(journal)
+    worker.submit(first)
+    assert worker.wait(timeout=5)
+    assert worker.status(first.id) == "done"
+    assert worker.result(first.id)["findings"] == [] and "Modell fehlt" in worker.result(first.id)["error"]
+    # danach geht es weiter
+    worker.assess = lambda *a, **k: OPENPRONOUNCE_JSON
+    second = record(journal)
+    worker.submit(second)
+    assert worker.wait(timeout=5)
+    assert worker.result(second.id)["findings"]
+
+
+def test_worker_skips_entries_without_audio(tmp_path):
+    journal = Journal(tmp_path)
+    worker = pron.PronunciationWorker(journal, assess=lambda *a, **k: OPENPRONOUNCE_JSON)
+    entry = record(journal, wav=None)
+    assert worker.submit(entry) is False
+    assert worker.status(entry.id) == "unknown"
+
+
+def test_dictate_queues_analysis_and_endpoint_serves_pending_then_result(tmp_path):
+    gate = threading.Event()
+
+    def assess(wav_path, text, lang="de"):
+        gate.wait(5)
+        return OPENPRONOUNCE_JSON
+
+    journal = Journal(tmp_path)
+    worker = pron.PronunciationWorker(journal, assess=assess)
+    client = TestClient(create_app(transcriber=FakeTranscriber(), llm=FakeLLM(), data_dir=tmp_path, pronunciation_worker=worker))
+    entry_id = post_dictate(client).json()["id"]
+
+    r = client.get(f"/entries/{entry_id}/pronunciation")
+    assert r.status_code == 202 and r.json()["status"] == "pending"
+    gate.set()
+    assert worker.wait(timeout=5)
+    r = client.get(f"/entries/{entry_id}/pronunciation")
+    assert r.status_code == 200
+    assert r.json()["findings"][0]["word"] == "ich"
+    assert client.get("/entries/gibt-es-nicht/pronunciation").status_code == 404
+
+
+def test_endpoint_404_when_pronunciation_disabled(tmp_path):
+    client = TestClient(create_app(transcriber=FakeTranscriber(), llm=FakeLLM(), data_dir=tmp_path, pronunciation=False))
+    entry_id = post_dictate(client).json()["id"]
+    assert client.get(f"/entries/{entry_id}/pronunciation").status_code == 404
+    assert not (tmp_path / "journal" / "aussprache").exists() or not list((tmp_path / "journal" / "aussprache").iterdir())

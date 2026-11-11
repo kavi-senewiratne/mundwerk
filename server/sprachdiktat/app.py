@@ -5,9 +5,11 @@ from pathlib import Path
 
 from fastapi import FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 
 from sprachdiktat.claude_cli import ClaudeCLIError
+from sprachdiktat import pronunciation as pron
 from sprachdiktat.journal import Journal
 from sprachdiktat.llm import LLM
 from sprachdiktat.paste import PasteError, SystemPaster
@@ -31,6 +33,7 @@ def create_app(
     data_dir: Path | str | None = None,
     paster: SystemPaster | None = None,
     pronunciation: bool | None = None,
+    pronunciation_worker: pron.PronunciationWorker | None = None,
 ) -> FastAPI:
     app = FastAPI(title="Mach das!")
     app.add_middleware(
@@ -41,6 +44,10 @@ def create_app(
     )
     journal = Journal(Path(data_dir) if data_dir else DEFAULT_DATA_DIR)
     paster = paster or SystemPaster()
+    # Sofort-Aussprachehinweise: Analyse im Hintergrund nach jedem Diktat, Abruf pro Eintrag.
+    if pronunciation_worker is None and (pronunciation if pronunciation is not None else pron.available()):
+        pronunciation_worker = pron.PronunciationWorker(journal)
+    worker = pronunciation_worker
 
     @app.get("/health")
     def health():
@@ -84,7 +91,20 @@ def create_app(
             wav_bytes=wav,
             word_probabilities=[{"w": w.text, "p": round(w.probability, 3)} for w in transcript.words],
         )
+        if worker is not None:
+            worker.submit(entry)
         return {"id": entry.id, **asdict(result)}
+
+    @app.get("/entries/{entry_id}/pronunciation")
+    def entry_pronunciation(entry_id: str):
+        if worker is None:
+            raise HTTPException(status_code=404, detail="Aussprache-Analyse abgeschaltet")
+        status = worker.status(entry_id)
+        if status == "done":
+            return worker.result(entry_id)
+        if status == "pending":
+            return JSONResponse(status_code=202, content={"status": "pending"})
+        raise HTTPException(status_code=404, detail="Keine Aussprache-Analyse für diesen Eintrag")
 
     @app.post("/paste")
     def paste(req: PasteRequest):

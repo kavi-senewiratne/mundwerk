@@ -89,6 +89,38 @@ test("Seitenleiste zeigt Korrektur, Notiz, neue Wörter und Übersetzung", async
   await expect(panel.locator("#today-stats")).toContainText("artikel: 1×");
 });
 
+test("Seitenleiste zeigt Aussprache-Hinweise, sobald der Server sie hat", async ({ ext, fake }) => {
+  const page = await ext.context.newPage();
+  await page.goto(ext.pageUrl);
+  const panel = await ext.context.newPage();
+  await panel.goto(`chrome-extension://${ext.extensionId}/sidepanel.html`);
+  await page.bringToFront();
+  await page.locator("#ta").click();
+  await dictate(page);
+  await expect(page.locator("#ta")).not.toHaveValue("", { timeout: 15_000 });
+
+  // Erst „wird geprüft“ (Server antwortet 202), dann nach dem nächsten Nachfragen der Befund.
+  await expect(panel.locator("#pron")).toBeVisible();
+  await expect(panel.locator("#pron-status")).toHaveText("Aussprache wird geprüft…");
+  await expect(panel.locator("#pron-list li")).toHaveCount(1, { timeout: 10_000 });
+  await expect(panel.locator("#pron-list li")).toContainText("nachrichten");
+  await expect(panel.locator("#pron-list li")).toContainText("/naxrɪçtən/");
+  await expect(panel.locator("#pron-list li .subs")).toContainText("ç → s");
+  await expect(panel.locator("#pron-status")).toHaveText("Ein auffälliges Wort:");
+  expect(fake.calls.filter((c) => c.url.endsWith("/pronunciation")).length).toBeGreaterThanOrEqual(2);
+});
+
+test("Seitenleiste blendet die Aussprache-Karte aus, wenn der Server keine Analyse hat", async ({ ext, fake }) => {
+  const page = await ext.context.newPage();
+  await page.goto(ext.pageUrl);
+  const panel = await ext.context.newPage();
+  await panel.goto(`chrome-extension://${ext.extensionId}/sidepanel.html`);
+  // Zustand mit unbekannter Eintrags-ID nachstellen (z. B. Analyse abgeschaltet): Server antwortet 404.
+  await ext.sw.evaluate(() => chrome.storage.local.set({ state: { phase: "idle", last: { id: "unbekannt-123", transcript: "x", correction: { reformulation: "x" }, english_html: "<p>x</p>", inserted: true } } }));
+  await expect(panel.locator("#reformulation")).toHaveText("x");
+  await expect(panel.locator("#pron")).toBeHidden({ timeout: 5000 });
+});
+
 test("Seitenleiste zeigt Aufnahme-Anzeige während die Taste gehalten wird", async ({ ext }) => {
   const page = await ext.context.newPage();
   await page.goto(ext.pageUrl);

@@ -45,6 +45,7 @@ Chrome-Erweiterung (MV3)                 Lokaler Server (Python, localhost:7731)
 | 11 | Lerntagebuch | Dauerhaft: `journal/YYYY-MM-DD.md`, `journal/entries.jsonl`, `journal/vokabeln.md`. Letzte Vokabeln gehen in den Prompt. |
 | 12 | Tagesbericht | 18:00 per systemd-Timer: häufigste Fehlerkategorien, Beispiele, Top-3-Baustellen. Markdown-Datei, Reiter „Heute", Desktop-Benachrichtigung. Audio wird lokal gespeichert. |
 | 13 | Aussprache | Laut-Erkenner **HuBERT German IPA v2** (CC BY-NC, privat ok) in eigener CLI `pron_hubert.py` mit dem JSON-Format von OpenPronounce; erwartete Laute weiter aus espeak-ng. OpenPronounce (MIT) bleibt als Fallback und per `MACHDAS_PRON_RECOGNIZER` wählbar. Nur Einzelbefunde (abweichende Laute) werten, nicht die Gesamtnote. Abschaltbar. Umgesetzt 2026-11-11, siehe „Aussprache-Erkenner“. |
+| 13b | Sofort-Hinweis | Nach jedem Diktat analysiert der Server die Aufnahme im Hintergrund (ein Thread, nacheinander) und legt `journal/aussprache/<id>.json` ab; die Seitenleiste fragt `GET /entries/<id>/pronunciation` alle 3 s nach (202 = läuft, 200 = Befunde, 404 = keine Analyse) und zeigt eine Karte „Aussprache“ unter der Korrektur. Nur Wortbefunde mit Sicherheit ≥ 0,8. Das Einfügen wartet nicht auf die Analyse. Gewünscht vom Nutzer am 2026-11-11. |
 
 ## Aussprache-Erkenner (2026-11-11)
 

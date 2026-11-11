@@ -56,6 +56,13 @@ test("@real Deutsche Aufnahme landet als englischer Text im textarea", async () 
     expect(reform.toLowerCase()).toContain("deployment");
     expect(reform.toLowerCase()).toContain("export");
     await expect(panel.locator("#error")).toBeHidden();
+
+    // Sofort-Aussprachehinweis: der Server analysiert im Hintergrund (HuBERT, CPU), die Karte füllt sich.
+    await expect(panel.locator("#pron")).toBeVisible();
+    await expect(panel.locator("#pron-status")).not.toHaveText("Aussprache wird geprüft…", { timeout: 90_000 });
+    const pron = await panel.locator("#pron-status").textContent();
+    console.log("AUSSPRACHE: " + pron + " " + (await panel.locator("#pron-list").textContent()));
+    expect(pron).toMatch(/Keine Auffälligkeiten|auffällige/);
   } finally {
     await context.close();
     pageServer.close();

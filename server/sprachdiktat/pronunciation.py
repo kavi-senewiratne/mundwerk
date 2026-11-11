@@ -12,13 +12,15 @@ für Deutsch nicht kalibriert und wird nur informativ mitgeführt.
 import json
 import logging
 import os
+import queue
 import subprocess
+import threading
 from collections import Counter
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Callable
 
-from sprachdiktat.journal import Journal
+from sprachdiktat.journal import Entry, Journal
 
 log = logging.getLogger(__name__)
 
@@ -246,3 +248,100 @@ def summarize_day(
         encoding="utf-8",
     )
     return summary
+
+
+# --- Sofort-Hinweise nach dem Diktat ----------------------------------------------------------------
+
+# Wortbefunde unter dieser Sicherheit (0-1, aus dem Erkenner) werden in der Seitenleiste nicht gezeigt.
+LIVE_MIN_CONFIDENCE = 0.8
+
+
+def live_findings(data: dict) -> dict:
+    """Befunde eines Erkenner-Laufs für die Seitenleiste: nur sichere Wortbefunde, kompakt."""
+    a = parse_assessment(data)
+    findings = [
+        {
+            "word": e.word,
+            "expected": e.expected,
+            "actual": e.actual,
+            "confidence": e.confidence,
+            "phone_subs": [list(sub) for sub in e.phone_subs],
+        }
+        for e in a.errors
+        if (e.confidence or 0) >= LIVE_MIN_CONFIDENCE
+    ]
+    return {"recognizer": a.recognizer, "phoneme_error_rate": a.phoneme_error_rate, "findings": findings}
+
+
+class PronunciationWorker:
+    """Analysiert Einträge nacheinander in einem Hintergrund-Thread (der Erkenner lastet die CPU aus).
+
+    Ergebnis je Eintrag: ``journal/aussprache/<id>.json`` mit ``findings`` (siehe :func:`live_findings`);
+    bei Fehlern steht ``error`` darin, damit die Seitenleiste nicht ewig wartet.
+    """
+
+    def __init__(self, journal: Journal, assess: Callable[[Path, str, str], dict] | None = None, lang: str = "de"):
+        self.journal = journal
+        self.assess = assess or _default_assess
+        self.lang = lang
+        self.dir = journal.journal_dir / "aussprache"
+        self._queue: queue.Queue[Entry] = queue.Queue()
+        self._pending: set[str] = set()
+        self._lock = threading.Lock()
+        self._idle = threading.Event()
+        self._idle.set()
+        self._thread: threading.Thread | None = None
+
+    def _path(self, entry_id: str) -> Path:
+        return self.dir / f"{entry_id}.json"
+
+    def submit(self, entry: Entry) -> bool:
+        if not entry.audio_file or not entry.transcript.strip():
+            return False
+        with self._lock:
+            self._pending.add(entry.id)
+            self._idle.clear()
+            if self._thread is None or not self._thread.is_alive():
+                self._thread = threading.Thread(target=self._run, name="aussprache", daemon=True)
+                self._thread.start()
+        self._queue.put(entry)
+        return True
+
+    def status(self, entry_id: str) -> str:
+        if self._path(entry_id).exists():
+            return "done"
+        with self._lock:
+            return "pending" if entry_id in self._pending else "unknown"
+
+    def result(self, entry_id: str) -> dict | None:
+        path = self._path(entry_id)
+        if not path.exists():
+            return None
+        return json.loads(path.read_text(encoding="utf-8"))
+
+    def wait(self, timeout: float | None = None) -> bool:
+        """Wartet, bis alle eingereichten Einträge verarbeitet sind (für Tests und Herunterfahren)."""
+        return self._idle.wait(timeout)
+
+    def _run(self) -> None:
+        while True:
+            entry = self._queue.get()
+            try:
+                self._analyse(entry)
+            finally:
+                with self._lock:
+                    self._pending.discard(entry.id)
+                    if not self._pending:
+                        self._idle.set()
+                self._queue.task_done()
+
+    def _analyse(self, entry: Entry) -> None:
+        out: dict = {"id": entry.id, "findings": []}
+        try:
+            data = self.assess(self.journal.audio_dir / entry.audio_file, entry.transcript, self.lang)
+            out.update(live_findings(data))
+        except Exception as e:  # noqa: BLE001
+            log.warning("Sofort-Aussprache für %s fehlgeschlagen: %s", entry.id, e)
+            out["error"] = str(e)
+        self.dir.mkdir(parents=True, exist_ok=True)
+        self._path(entry.id).write_text(json.dumps(out, ensure_ascii=False, indent=1), encoding="utf-8")

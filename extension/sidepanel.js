@@ -88,8 +88,74 @@ function renderLast(item) {
     $("new-words-list").appendChild(li);
   }
   $("english").innerHTML = item.english_html || "";
+  watchPronunciation(item.id);
   $("how").textContent = item.inserted ? (item.how === "clipboard" ? "(über Zwischenablage)" : "") : "(nicht eingefügt)";
   $("transcript").textContent = item.transcript || "";
+}
+
+// --- Aussprache (Sofort-Hinweis) -----------------------------------------------------
+// Der Server analysiert die Aufnahme im Hintergrund (8–15 s); die Seitenleiste fragt nach,
+// bis das Ergebnis da ist. 404 heißt: Analyse abgeschaltet oder Eintrag unbekannt.
+const PRON_POLL_MS = 3000;
+const PRON_MAX_MS = 120000;
+let pronId = null;
+let pronTimer = null;
+
+function watchPronunciation(id) {
+  if (!id || id === pronId) return;
+  pronId = id;
+  clearTimeout(pronTimer);
+  $("pron").hidden = false;
+  $("pron-list").innerHTML = "";
+  $("pron-status").textContent = "Aussprache wird geprüft…";
+  const started = Date.now();
+  const tick = async () => {
+    if (pronId !== id) return;
+    try {
+      const r = await fetch(`${serverBase}/entries/${encodeURIComponent(id)}/pronunciation`, { cache: "no-store" });
+      if (r.status === 200) return renderPronunciation(await r.json());
+      if (r.status === 404) return ($("pron").hidden = true);
+    } catch (_) {
+      /* Server gerade nicht erreichbar: weiter versuchen */
+    }
+    if (Date.now() - started > PRON_MAX_MS) {
+      $("pron-status").textContent = "Aussprache-Analyse nicht fertig geworden.";
+      return;
+    }
+    pronTimer = setTimeout(tick, PRON_POLL_MS);
+  };
+  tick();
+}
+
+function renderPronunciation(p) {
+  const list = $("pron-list");
+  list.innerHTML = "";
+  if (p.error) {
+    $("pron-status").textContent = "Aussprache-Analyse fehlgeschlagen.";
+    return;
+  }
+  const findings = p.findings || [];
+  if (findings.length === 0) {
+    $("pron-status").textContent = "Keine Auffälligkeiten.";
+    return;
+  }
+  $("pron-status").textContent = findings.length === 1 ? "Ein auffälliges Wort:" : `${findings.length} auffällige Wörter:`;
+  for (const f of findings) {
+    const li = document.createElement("li");
+    const word = document.createElement("b");
+    word.textContent = f.word;
+    const ipa = document.createElement("span");
+    ipa.className = "ipa";
+    ipa.textContent = `: erwartet /${f.expected}/, gehört /${f.actual || "–"}/`;
+    li.append(word, ipa);
+    if (f.phone_subs && f.phone_subs.length) {
+      const subs = document.createElement("span");
+      subs.className = "subs small";
+      subs.textContent = " " + f.phone_subs.map(([a, b]) => `${a} → ${b}`).join(", ");
+      li.appendChild(subs);
+    }
+    list.appendChild(li);
+  }
 }
 
 $("copy-btn").addEventListener("click", async () => {

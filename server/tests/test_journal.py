@@ -8,7 +8,7 @@ from tests.test_dictate import FakeLLM, FakeTranscriber, post_dictate
 
 def make_client(tmp_path, llm=None):
     llm = llm or FakeLLM()
-    app = create_app(transcriber=FakeTranscriber(), llm=llm, data_dir=tmp_path)
+    app = create_app(transcriber=FakeTranscriber(), llm=llm, data_dir=tmp_path, pronunciation=False)
     return TestClient(app), llm
 
 

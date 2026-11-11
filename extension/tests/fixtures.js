@@ -34,8 +34,18 @@ const FAKE_RESULT = {
   error_tags: ["artikel"],
 };
 
+const FAKE_PRON = {
+  id: FAKE_RESULT.id,
+  recognizer: "q1805/hubert_large-german-IPA-v2",
+  phoneme_error_rate: 0.11,
+  findings: [
+    { word: "nachrichten", expected: "naxrɪçtən", actual: "nakɾɪstən", confidence: 1.0, phone_subs: [["x", "k"], ["ç", "s"]] },
+  ],
+};
+
 function startFakeServer() {
   const calls = [];
+  let pronCalls = 0;
   const server = http.createServer((req, res) => {
     const cors = {
       "Access-Control-Allow-Origin": "*",
@@ -66,6 +76,11 @@ function startFakeServer() {
       }
       if (req.url === "/paste") return json(200, { status: "pasted" });
       if (req.url === "/journal/today") return json(200, { entries: [{ ...FAKE_RESULT, timestamp: new Date().toISOString() }] });
+      if (req.url === `/entries/${FAKE_RESULT.id}/pronunciation`) {
+        // Erste Anfrage: Analyse läuft noch; danach das Ergebnis (wie der echte Server).
+        pronCalls += 1;
+        return pronCalls === 1 ? json(202, { status: "pending" }) : json(200, FAKE_PRON);
+      }
       json(404, { detail: "nicht gefunden" });
     });
   });
@@ -114,4 +129,4 @@ async function dictate(page, holdMs = 700) {
   await page.keyboard.up("ControlLeft");
 }
 
-module.exports = { test, expect, dictate, launchWithExtension, FAKE_RESULT, FIXTURE_WAV, fs };
+module.exports = { test, expect, dictate, launchWithExtension, FAKE_RESULT, FAKE_PRON, FIXTURE_WAV, fs };

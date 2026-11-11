@@ -58,7 +58,8 @@ Seitenleiste öffnen und auf „Mikrofon erlauben" klicken.
 
 - **Diktieren:** In ein Feld klicken, linke Strg-Taste halten, sprechen, loslassen. Nach etwa fünf Sekunden steht der englische Text im Feld. Rückgängig mit Strg+Z.
 - **Ohne Feld / Google Docs:** Der Text kommt über die Zwischenablage und ein simuliertes Strg+V. Die alte Zwischenablage wird danach wiederhergestellt.
-- **Seitenleiste:** Reiter „Jetzt" (Korrektur, Übersetzung, Transkript), „Verlauf", „Heute" (Fehlerstatistik, Tagesbericht).
+- **Seitenleiste:** Reiter „Jetzt" (Korrektur, Aussprache, Übersetzung, Transkript), „Verlauf", „Heute" (Fehlerstatistik, Tagesbericht).
+- **Aussprache:** Nach dem Diktat erscheint im Reiter „Jetzt" nach etwa 10 bis 20 Sekunden die Karte „Aussprache" mit auffälligen Wörtern (erwartete und gehörte Laute). Der Tagesbericht fasst die wiederkehrenden Muster des Tages zusammen.
 - **Tagesbericht von Hand:** `cd server && .venv/bin/python -m sprachdiktat.report`
 
 ## Tests
