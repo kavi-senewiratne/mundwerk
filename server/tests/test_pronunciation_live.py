@@ -21,7 +21,7 @@ def test_live_findings_keep_only_confident_word_errors():
     assert [f["word"] for f in out["findings"]] == ["ich"]  # getestet hat confidence 0.6
     f = out["findings"][0]
     assert (f["word"], f["expected"], f["actual"], f["confidence"], f["phone_subs"]) == ("ich", "ɪç", "ɪʃ", 0.9, [["ç", "ʃ"]])
-    assert f["hint"] == "Das ch wie in »ich« klang wie sch."
+    assert f["hint"] == "Das »ch« (wie in »ich«) klang wie »sch«."
 
 
 def record(journal, text="ich habe das getestet", wav=b"RIFFx"):
@@ -123,12 +123,12 @@ def finding(word, expected, actual, phones, confidence=1.0, phone_distance=None,
 
 
 def test_describe_phone_uses_german_example_words():
-    assert pron.describe_phone("ç") == "ch wie in »ich«"
-    assert pron.describe_phone("x") == "ch wie in »ach«"
-    assert pron.describe_phone("ʃ") == "sch"
-    assert pron.describe_phone("ə") == "unbetontes e wie in »bitte«"
-    assert pron.describe_phone("aɪ") == "ei"
-    assert pron.describe_phone("ʔ") == "ʔ"  # unbekannt: Symbol bleibt
+    assert pron.describe_phone("ç") == "»ch« (wie in »ich«)"
+    assert pron.describe_phone("x") == "»ch« (wie in »ach«)"
+    assert pron.describe_phone("ʃ") == "»sch«"
+    assert pron.describe_phone("ə") == "»e« (unbetont, wie in »bitte«)"
+    assert pron.describe_phone("aɪ") == "»ei«"
+    assert pron.describe_phone("ʔ") == "/ʔ/"  # unbekannt: Lautschrift bleibt
 
 
 def test_hint_text_explains_substitutions_in_plain_german():
@@ -138,7 +138,7 @@ def test_hint_text_explains_substitutions_in_plain_german():
         {"expected": "t", "heard": "t"}, {"expected": "ə", "heard": "ə"}, {"expected": "n", "heard": "n"}])]}}
     out = pron.live_findings(data)
     f = out["findings"][0]
-    assert f["hint"] == "Das ch wie in »ach« klang wie k; das ch wie in »ich« klang wie scharfes s wie in »Haus«."
+    assert f["hint"] == "Das »ch« (wie in »ach«) klang wie »k«; das »ch« (wie in »ich«) klang wie »s« (scharf, wie in »Haus«)."
     assert f["phone_subs"] == [["x", "k"], ["ç", "s"]]  # r/ɾ sind dasselbe r, kein Befund
 
 
@@ -146,7 +146,7 @@ def test_hint_text_mentions_missing_sounds():
     data = {"differences": {"errors": [finding("hallo", "halo", "lo", [
         {"expected": "h", "heard": ""}, {"expected": "a", "heard": ""}, {"expected": "l", "heard": "l"}, {"expected": "o", "heard": "o"}])]}}
     f = pron.live_findings(data)["findings"][0]
-    assert f["hint"] == "Nicht zu hören: h, kurzes a wie in »Mann«."
+    assert f["hint"] == "Nicht zu hören: »h«, »a« (kurz, wie in »Mann«)."
     assert f["missing"] == ["h", "a"]
 
 
@@ -162,10 +162,10 @@ def test_live_findings_skip_foreign_and_unrecognised_words():
     out = pron.live_findings(data)
     assert [f["word"] for f in out["findings"]] == ["ich"]
     assert out["skipped"] == {"foreign": ["login"], "unrecognised": ["folks", "up"]}
-    assert out["findings"][0]["hint"] == "Das ch wie in »ich« klang wie sch."
+    assert out["findings"][0]["hint"] == "Das »ch« (wie in »ich«) klang wie »sch«."
 
 
 def test_day_summary_prompt_text_describes_sounds():
     s = pron.DaySummary(date="2026-11-11", recordings=1, failed=0, mean_phoneme_error_rate=0.1,
                         top_phone_subs=[(("ç", "ʃ"), 2)], top_words=[], examples=[])
-    assert "/ç/ (ch wie in »ich«) → /ʃ/ (sch): 2×" in s.as_prompt_text()
+    assert "/ç/ (»ch« (wie in »ich«)) → /ʃ/ (»sch«): 2×" in s.as_prompt_text()

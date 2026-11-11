@@ -102,3 +102,9 @@ def test_compare_marks_words_that_espeak_phonemized_as_foreign():
 def test_clean_group_reports_language_switch():
     assert ph.is_foreign(["(en)", "l", "ˈɒ", "ɡ", "ɪ", "n", "(de)"]) is True
     assert ph.is_foreign(["h", "ɑː", "b", "ə"]) is False
+
+
+def test_espeak_question_marks_are_dropped_like_the_model_does():
+    # espeak-ng 1.51 liefert für „durch“ „d ?? ç“; HuBERT v2 (auf denselben Labels trainiert) hört „dç“.
+    assert ph.clean_group(["d", "??", "ç"]) == ["d", "ç"]
+    assert ph.is_foreign(["d", "??", "ç"]) is False

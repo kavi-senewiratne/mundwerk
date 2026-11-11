@@ -36,7 +36,9 @@ SAMPLING_RATE = 16000
 # Zeichenketten werden mit derselben Liste zerlegt, damit beide Seiten gleich segmentiert sind.
 MULTI_CHAR_PHONES = ("aɪ", "aʊ", "ɔø", "ɔʏ", "ɔɪ", "tʃ", "dʒ", "ts", "pf")
 # Betonung, Länge und Zeichen, die keine Laute sind (das Modell-Vokabular enthält etwas Satzzeichen-Müll).
-DROP_CHARS = set("ˈˌː[]«»¡—“”…ʲ|")
+# »?«: espeak-ng 1.51 hat für »ur« vor Konsonant keinen IPA-Laut (»durch« -> »d ?? ç«). HuBERT v2 wurde
+# auf genau diesen Labels trainiert und hört dort ebenfalls nichts (»dç«), also passt die Erwartung ohne »?«.
+DROP_CHARS = set("ˈˌː[]«»¡—“”…ʲ|?")
 _MARKER_RE = re.compile(r"^\(\w+\)$")  # phonemizer-Sprachwechsel wie "(en)" ... "(de)"
 _WORD_RE = re.compile(r"\b[\w']+\b")
 

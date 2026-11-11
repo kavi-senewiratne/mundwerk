@@ -101,16 +101,16 @@ _SAME_PHONE = {"ɾ": "r", "ʁ": "r", "ɹ": "r", "ɐ": "ɜ", "ɔʏ": "ɔø", "ɔ�
 
 # Deutsche Beschreibung der Laute für Lerner (Beispielwörter statt Lautschrift).
 PHONE_NAMES = {
-    "ç": "ch wie in »ich«", "x": "ch wie in »ach«", "ʃ": "sch", "s": "scharfes s wie in »Haus«",
-    "z": "weiches s wie in »Sonne«", "ts": "z wie in »Zeit«", "tʃ": "tsch", "dʒ": "dsch wie in »Dschungel«",
-    "pf": "pf", "ŋ": "ng wie in »lang«", "r": "r", "j": "j", "v": "w", "f": "f", "h": "h", "l": "l", "m": "m",
-    "n": "n", "p": "p", "b": "b", "t": "t", "d": "d", "k": "k", "ɡ": "g", "g": "g", "ʔ": "ʔ",
-    "ɪ": "kurzes i wie in »bitte«", "i": "langes i wie in »Liebe«", "ʏ": "kurzes ü wie in »Hütte«",
-    "y": "langes ü wie in »müde«", "œ": "kurzes ö wie in »können«", "ø": "langes ö wie in »schön«",
-    "ɛ": "kurzes e wie in »Bett«", "e": "langes e wie in »geben«", "ə": "unbetontes e wie in »bitte«",
-    "ɜ": "er-Endung wie in »Lehrer«", "a": "kurzes a wie in »Mann«", "ɑ": "langes a wie in »Vater«",
-    "ɔ": "kurzes o wie in »offen«", "o": "langes o wie in »Boot«", "ʊ": "kurzes u wie in »Mutter«",
-    "u": "langes u wie in »gut«", "aɪ": "ei", "aʊ": "au", "ɔø": "eu", "ɒ": "offenes o wie im Englischen",
+    "ç": "»ch« (wie in »ich«)", "x": "»ch« (wie in »ach«)", "ʃ": "»sch«", "s": "»s« (scharf, wie in »Haus«)",
+    "z": "»s« (weich, wie in »Sonne«)", "ts": "»z« (wie in »Zeit«)", "tʃ": "»tsch«", "dʒ": "»dsch« (wie in »Dschungel«)",
+    "pf": "»pf«", "ŋ": "»ng« (wie in »lang«)", "r": "»r«", "j": "»j«", "v": "»w«", "f": "»f«", "h": "»h«", "l": "»l«",
+    "m": "»m«", "n": "»n«", "p": "»p«", "b": "»b«", "t": "»t«", "d": "»d«", "k": "»k«", "ɡ": "»g«", "g": "»g«",
+    "ɪ": "»i« (kurz, wie in »bitte«)", "i": "»i« (lang, wie in »Liebe«)", "ʏ": "»ü« (kurz, wie in »Hütte«)",
+    "y": "»ü« (lang, wie in »müde«)", "œ": "»ö« (kurz, wie in »können«)", "ø": "»ö« (lang, wie in »schön«)",
+    "ɛ": "»e« (kurz, wie in »Bett«)", "e": "»e« (lang, wie in »geben«)", "ə": "»e« (unbetont, wie in »bitte«)",
+    "ɜ": "»er« (Endung wie in »Lehrer«)", "a": "»a« (kurz, wie in »Mann«)", "ɑ": "»a« (lang, wie in »Vater«)",
+    "ɔ": "»o« (kurz, wie in »offen«)", "o": "»o« (lang, wie in »Boot«)", "ʊ": "»u« (kurz, wie in »Mutter«)",
+    "u": "»u« (lang, wie in »gut«)", "aɪ": "»ei«", "aʊ": "»au«", "ɔø": "»eu«", "ɒ": "»o« (offen, wie im Englischen)",
 }
 
 
@@ -121,7 +121,7 @@ def _canon(phone: str) -> str:
 
 def describe_phone(phone: str) -> str:
     """Laut als deutsche Beschreibung mit Beispielwort; unbekannte Symbole bleiben stehen."""
-    return PHONE_NAMES.get(_canon(phone), phone)
+    return PHONE_NAMES.get(_canon(phone), f"/{phone}/")
 
 
 @dataclass
