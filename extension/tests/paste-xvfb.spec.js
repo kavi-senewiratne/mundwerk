@@ -14,7 +14,7 @@ const { execSync } = require("child_process");
 
 const EXT_DIR = path.resolve(__dirname, "..");
 const PORT = process.env.MACHDAS_PORT || "7732";
-const PAGE_HTML = `<!doctype html><html><body><h1>Fake Google Docs</h1><textarea id="ta" rows="8" cols="80"></textarea></body></html>`;
+const PAGE_HTML = `<!doctype html><html><head><title>Fake Google Docs</title></head><body><h1>Fake Google Docs</h1><textarea id="ta" rows="8" cols="80"></textarea></body></html>`;
 
 function selfSignedCert() {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "machdas-cert-"));
@@ -80,7 +80,23 @@ test("@xvfb docs.google.com-Seite: Text kommt per xdotool-Ctrl+V an, Zwischenabl
     await page.bringToFront();
     await page.locator("#ta").click();
     // Ohne Fenstermanager setzt niemand den X-Fokus; xdotool-Tasten gehen sonst ins Leere.
-    execSync('xdotool search --sync --onlyvisible --name "Fake Google Docs" windowfocus --sync', { timeout: 10000 });
+    await expect(page).toHaveTitle(/Fake Google Docs/);
+    const findWin = () => {
+      for (const q of ['--name "Fake Google Docs"', '--name "Chrome"', "--class chrom"]) {
+        try {
+          const out = execSync(`xdotool search --onlyvisible ${q} | head -1`, { timeout: 5000 }).toString().trim();
+          if (out) return out;
+        } catch (_) {}
+      }
+      return "";
+    };
+    let wid = "";
+    for (let i = 0; i < 20 && !wid; i++) {
+      wid = findWin();
+      if (!wid) await page.waitForTimeout(500);
+    }
+    expect(wid).not.toBe("");
+    execSync(`xdotool windowactivate --sync ${wid} || xdotool windowfocus --sync ${wid}`, { timeout: 10000 });
     await page.locator("#ta").click();
     await page.keyboard.down("ControlRight");
     await page.waitForTimeout(8500);
