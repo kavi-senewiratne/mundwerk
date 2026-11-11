@@ -180,3 +180,46 @@ test("Unsichtbares Feld zählt als kein Feld: Zwischenablage-Fallback", async ({
   const body = fake.calls.find((c) => c.url === "/dictate").body.toString("latin1");
   expect(body).toContain('name="field_kind"\r\n\r\nnone');
 });
+
+
+test("Erneute Injektion (wie nach Neuladen) führt nicht zu doppelten Diktaten", async ({ ext, fake }) => {
+  const page = await ext.context.newPage();
+  await page.goto(ext.pageUrl);
+  // Zweite Injektion in denselben Tab, wie es background.js nach einem Neuladen tut
+  await ext.sw.evaluate(async () => {
+    const [tab] = await chrome.tabs.query({ url: "http://127.0.0.1:*/page" });
+    await chrome.scripting.executeScript({ target: { tabId: tab.id, allFrames: true }, files: ["content.js"] });
+  });
+  await page.locator("#ta").click();
+  await dictate(page);
+  await expect(page.locator("#ta")).toHaveValue(FAKE_RESULT.english_markdown, { timeout: 15_000 });
+  await page.waitForTimeout(1000);
+  expect(fake.calls.filter((c) => c.url === "/dictate")).toHaveLength(1);
+});
+
+
+test("Verwaistes altes Skript (nach Neuladen) wird vom neuen abgelöst", async ({ ext, fake }) => {
+  const page = await ext.context.newPage();
+  await page.goto(ext.pageUrl);
+  // Altes Skript nachstellen: Markierung gesetzt, Verbindung zur Erweiterung tot,
+  // und ein Hörer, der bei jeder Taste scheitern würde.
+  await ext.sw.evaluate(async () => {
+    const [tab] = await chrome.tabs.query({ url: "http://127.0.0.1:*/page" });
+    await chrome.scripting.executeScript({
+      target: { tabId: tab.id },
+      func: () => {
+        window.__machDasLoaded = true;
+        window.__machDasAlive = () => false;
+        window.__machDasToken = "alt";
+        window.__altAufrufe = 0;
+        window.addEventListener("keydown", () => { window.__altAufrufe++; }, true);
+      },
+    });
+    await chrome.scripting.executeScript({ target: { tabId: tab.id }, files: ["content.js"] });
+  });
+  await page.locator("#ta").click();
+  await dictate(page);
+  await expect(page.locator("#ta")).toHaveValue(FAKE_RESULT.english_markdown, { timeout: 15_000 });
+  await page.waitForTimeout(1000);
+  expect(fake.calls.filter((c) => c.url === "/dictate")).toHaveLength(1);
+});

@@ -1,7 +1,21 @@
 // Mach das! – Content-Script: rechte Strg-Taste überwachen, Eingabefeld merken, Text einfügen.
 (() => {
-  if (window.__machDasLoaded) return;
+  // Nach einem Neuladen der Erweiterung bleibt in offenen Tabs das alte Skript zurück,
+  // dessen Verbindung zur Erweiterung tot ist. Ein neues Skript übernimmt deshalb,
+  // sobald das alte nicht mehr lebt; alle Hörer prüfen über das Token, ob sie noch gelten.
+  const alive = () => {
+    try {
+      return !!(chrome.runtime && chrome.runtime.id);
+    } catch (_) {
+      return false;
+    }
+  };
+  if (window.__machDasAlive && window.__machDasAlive()) return; // aktuelles Skript läuft schon
+  const TOKEN = Math.random().toString(36).slice(2);
+  window.__machDasToken = TOKEN;
+  window.__machDasAlive = alive;
   window.__machDasLoaded = true;
+  const current = () => window.__machDasToken === TOKEN && alive();
   // Sichtbare Markierung im DOM (Content-Scripts leben in einer eigenen JS-Welt):
   // document.documentElement.dataset.machDas === "1" zeigt, dass die Erweiterung aktiv ist.
   try {
@@ -103,6 +117,7 @@
   window.addEventListener(
     "keydown",
     (e) => {
+      if (!current()) return;
       if (e.code !== pttCode) {
         // Andere Taste während des Haltens: das ist ein Tastenkürzel, kein Diktat.
         if (holding && !e.repeat) release(true);
@@ -119,7 +134,7 @@
   );
 
   function release(cancel) {
-    if (!holding) return;
+    if (!holding || !current()) return;
     holding = false;
     const heldMs = Date.now() - pressedAt;
     send({ type: cancel || heldMs < 300 ? "ptt-cancel" : "ptt-stop", heldMs });
@@ -190,7 +205,7 @@
   }
 
   function onInsert(msg, _sender, respond) {
-    if (msg?.type !== "insert") return;
+    if (msg?.type !== "insert" || !current()) return;
     let el = target && target.isConnected ? target : deepActiveElement();
     if (forcePaste()) {
       respond({ inserted: false, reason: "force-paste" });
