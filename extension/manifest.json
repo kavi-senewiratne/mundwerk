@@ -1,0 +1,37 @@
+{
+  "manifest_version": 3,
+  "name": "Mach das!",
+  "version": "0.1.0",
+  "description": "Rechte Strg-Taste halten, Deutsch sprechen, Englisch im Eingabefeld. Deutschkorrektur in der Seitenleiste.",
+  "permissions": [
+    "sidePanel",
+    "storage",
+    "offscreen",
+    "tabs"
+  ],
+  "host_permissions": [
+    "http://127.0.0.1:7731/*",
+    "http://localhost:7731/*"
+  ],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "<all_urls>"
+      ],
+      "js": [
+        "content.js"
+      ],
+      "all_frames": true,
+      "run_at": "document_idle"
+    }
+  ],
+  "side_panel": {
+    "default_path": "sidepanel.html"
+  },
+  "action": {
+    "default_title": "Mach das! – Seitenleiste öffnen"
+  }
+}

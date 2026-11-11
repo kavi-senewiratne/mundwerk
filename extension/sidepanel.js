@@ -1,0 +1,196 @@
+// Mach das! – Seitenleiste: zeigt Status, Korrektur, Übersetzung, Verlauf und Tagesbericht.
+const $ = (id) => document.getElementById(id);
+let serverBase = "http://127.0.0.1:7731";
+
+// --- Reiter -------------------------------------------------------------------
+document.querySelectorAll(".tabs button").forEach((b) =>
+  b.addEventListener("click", () => {
+    document.querySelectorAll(".tabs button").forEach((x) => x.classList.toggle("active", x === b));
+    document.querySelectorAll(".tab").forEach((t) => t.classList.toggle("active", t.id === `tab-${b.dataset.tab}`));
+    if (b.dataset.tab === "today") loadToday();
+  }),
+);
+
+// --- Mikrofon-Freigabe (einmalig, für den Erweiterungs-Ursprung) ---------------
+async function checkMic() {
+  try {
+    const st = await navigator.permissions.query({ name: "microphone" });
+    $("mic-setup").hidden = st.state === "granted";
+    st.onchange = () => ($("mic-setup").hidden = st.state === "granted");
+  } catch (_) {
+    $("mic-setup").hidden = false;
+  }
+}
+$("mic-btn").addEventListener("click", async () => {
+  try {
+    const s = await navigator.mediaDevices.getUserMedia({ audio: true });
+    s.getTracks().forEach((t) => t.stop());
+    $("mic-setup").hidden = true;
+  } catch (e) {
+    showError(`Mikrofon verweigert: ${e.message}`);
+  }
+});
+
+// --- Server-Status ---------------------------------------------------------------
+async function pollHealth() {
+  try {
+    const r = await fetch(`${serverBase}/health`, { cache: "no-store" });
+    const j = await r.json();
+    const dot = $("server-dot");
+    if (j.whisper && j.whisper !== "ready") {
+      dot.className = "dot warn";
+      $("server-text").textContent = j.whisper === "loading" ? "Whisper lädt…" : j.whisper;
+    } else {
+      dot.className = "dot ok";
+      $("server-text").textContent = "bereit";
+    }
+  } catch (_) {
+    $("server-dot").className = "dot err";
+    $("server-text").textContent = "Server nicht erreichbar";
+  }
+}
+
+// --- Zustand & Anzeige ---------------------------------------------------------------
+function showError(msg) {
+  $("error").hidden = !msg;
+  $("error").textContent = msg || "";
+}
+
+const PHASES = { recording: "", transcribing: "Erkenne & übersetze…", inserting: "Füge ein…", idle: "" };
+
+function renderState(state) {
+  if (!state) return;
+  $("rec").hidden = !state.recording;
+  $("phase").textContent = PHASES[state.phase] ?? "";
+  showError(state.error);
+  if (state.last) renderLast(state.last);
+}
+
+function renderLast(item) {
+  $("empty").hidden = true;
+  $("last").hidden = false;
+  $("reformulation").textContent = item.correction?.reformulation || "";
+  const note = item.correction?.note;
+  $("note").hidden = !note;
+  $("note").textContent = note ? `→ ${note}` : "";
+  const words = item.correction?.new_words || [];
+  $("new-words").hidden = words.length === 0;
+  $("new-words-list").innerHTML = "";
+  for (const w of words) {
+    const li = document.createElement("li");
+    const plural = w.plural ? `, ${w.plural}` : "";
+    li.textContent = `${w.word}${plural}: ${w.meaning}`;
+    $("new-words-list").appendChild(li);
+  }
+  $("english").innerHTML = item.english_html || "";
+  $("how").textContent = item.inserted ? (item.how === "clipboard" ? "(über Zwischenablage)" : "") : "(nicht eingefügt)";
+  $("transcript").textContent = item.transcript || "";
+}
+
+$("copy-btn").addEventListener("click", async () => {
+  const { state } = await chrome.storage.local.get("state");
+  const last = state?.last;
+  if (!last) return;
+  try {
+    const item = new ClipboardItem({
+      "text/html": new Blob([last.english_html], { type: "text/html" }),
+      "text/plain": new Blob([last.english_markdown], { type: "text/plain" }),
+    });
+    await navigator.clipboard.write([item]);
+    $("copy-btn").textContent = "Kopiert ✓";
+    setTimeout(() => ($("copy-btn").textContent = "Kopieren"), 1500);
+  } catch (e) {
+    showError(`Kopieren fehlgeschlagen: ${e.message}`);
+  }
+});
+
+function renderHistory(history) {
+  const box = $("history");
+  box.innerHTML = "";
+  if (!history || history.length === 0) {
+    box.innerHTML = '<div class="muted">Noch keine Diktate.</div>';
+    return;
+  }
+  for (const h of history) {
+    const div = document.createElement("div");
+    div.className = "hist";
+    const t = new Date(h.at);
+    const time = `${String(t.getHours()).padStart(2, "0")}:${String(t.getMinutes()).padStart(2, "0")}`;
+    const meta = document.createElement("div");
+    meta.className = "meta muted small";
+    meta.textContent = `${time} · ${h.app || ""}${h.inserted ? "" : " · nicht eingefügt"}`;
+    const de = document.createElement("div");
+    de.className = "de";
+    de.textContent = h.correction?.reformulation || h.transcript || "";
+    const en = document.createElement("div");
+    en.className = "en";
+    en.textContent = h.english_markdown || "";
+    div.append(meta, de, en);
+    box.appendChild(div);
+  }
+}
+
+// --- Heute --------------------------------------------------------------------------
+async function loadToday() {
+  try {
+    const r = await fetch(`${serverBase}/journal/today`, { cache: "no-store" });
+    const j = await r.json();
+    const entries = j.entries || [];
+    const counts = {};
+    for (const e of entries) for (const t of e.error_tags || []) counts[t] = (counts[t] || 0) + 1;
+    const top = Object.entries(counts).sort((a, b) => b[1] - a[1]);
+    const words = entries.flatMap((e) => e.correction?.new_words || []);
+    $("today-stats").innerHTML = "";
+    const h = document.createElement("h3");
+    h.textContent = `Heute: ${entries.length} Diktate, ${words.length} neue Wörter`;
+    $("today-stats").appendChild(h);
+    if (top.length) {
+      const ul = document.createElement("ul");
+      for (const [tag, n] of top) {
+        const li = document.createElement("li");
+        li.textContent = `${tag}: ${n}×`;
+        ul.appendChild(li);
+      }
+      $("today-stats").appendChild(ul);
+    } else {
+      const p = document.createElement("p");
+      p.className = "muted";
+      p.textContent = "Keine Fehler erfasst.";
+      $("today-stats").appendChild(p);
+    }
+  } catch (e) {
+    $("today-stats").textContent = `Server nicht erreichbar: ${e.message}`;
+  }
+  try {
+    const r = await fetch(`${serverBase}/report/today`, { cache: "no-store" });
+    if (r.ok) {
+      const j = await r.json();
+      $("today-report").innerHTML = j.html || '<span class="muted">Noch kein Tagesbericht.</span>';
+      $("today-report").hidden = false;
+    } else {
+      $("today-report").hidden = true;
+    }
+  } catch (_) {
+    $("today-report").hidden = true;
+  }
+}
+
+// --- Start --------------------------------------------------------------------------
+(async () => {
+  try {
+    const r = await chrome.runtime.sendMessage({ type: "get-server-url" });
+    if (r?.url) serverBase = r.url;
+  } catch (_) {}
+  const { state, history } = await chrome.storage.local.get(["state", "history"]);
+  renderState(state);
+  renderHistory(history);
+  checkMic();
+  pollHealth();
+  setInterval(pollHealth, 5000);
+})();
+
+chrome.storage.onChanged.addListener((changes, area) => {
+  if (area !== "local") return;
+  if (changes.state) renderState(changes.state.newValue);
+  if (changes.history) renderHistory(changes.history.newValue);
+});

@@ -1,0 +1,117 @@
+const { test, expect, dictate, FAKE_RESULT } = require("./fixtures");
+
+test("Diktat in ein textarea fügt Markdown ein", async ({ ext, fake }) => {
+  const page = await ext.context.newPage();
+  await page.goto(ext.pageUrl);
+  await page.locator("#ta").click();
+  await dictate(page);
+
+  await expect(page.locator("#ta")).toHaveValue(FAKE_RESULT.english_markdown, { timeout: 15_000 });
+
+  const dictateCall = fake.calls.find((c) => c.url === "/dictate");
+  expect(dictateCall).toBeTruthy();
+  const body = dictateCall.body.toString("latin1");
+  expect(body).toContain('name="field_kind"\r\n\r\ntextarea');
+  expect(body).toContain("RIFF"); // echtes WAV vom Fake-Mikrofon
+  expect(dictateCall.body.length).toBeGreaterThan(44 + 16000 * 2 * 0.3); // > 0,3 s Audio
+  expect(fake.calls.some((c) => c.url === "/paste")).toBe(false);
+});
+
+test("Diktat in contenteditable fügt HTML mit Fettdruck ein", async ({ ext }) => {
+  const page = await ext.context.newPage();
+  await page.goto(ext.pageUrl);
+  await page.locator("#ce").click();
+  await dictate(page);
+
+  await expect(page.locator("#ce strong").first()).toHaveText("two bugs", { timeout: 15_000 });
+  await expect(page.locator("#ce li")).toHaveCount(2);
+});
+
+test("Einzeiliges input bekommt den Text ohne Zeilenumbrüche", async ({ ext }) => {
+  const page = await ext.context.newPage();
+  await page.goto(ext.pageUrl);
+  await page.locator("#in").click();
+  await dictate(page);
+
+  await expect(page.locator("#in")).not.toHaveValue("", { timeout: 15_000 });
+  const v = await page.locator("#in").inputValue();
+  expect(v).not.toContain("\n");
+  expect(v).toContain("I tested the deployment");
+});
+
+test("Ohne fokussiertes Feld wird der Server-Fallback (Zwischenablage) benutzt", async ({ ext, fake }) => {
+  const page = await ext.context.newPage();
+  await page.goto(ext.pageUrl);
+  await page.locator("#plain").click();
+  await dictate(page);
+
+  await expect.poll(() => fake.calls.some((c) => c.url === "/paste"), { timeout: 15_000 }).toBe(true);
+  const pasteCall = fake.calls.find((c) => c.url === "/paste");
+  const body = JSON.parse(pasteCall.body.toString());
+  expect(body.html).toContain("<strong>two bugs</strong>");
+  expect(body.text).toContain("**two bugs**");
+  await expect(page.locator("#ta")).toHaveValue("");
+});
+
+test("Kurzer Tastendruck (< 300 ms) löst kein Diktat aus", async ({ ext, fake }) => {
+  const page = await ext.context.newPage();
+  await page.goto(ext.pageUrl);
+  await page.locator("#ta").click();
+  await dictate(page, 100);
+  await page.waitForTimeout(1500);
+  expect(fake.calls.some((c) => c.url === "/dictate")).toBe(false);
+  await expect(page.locator("#ta")).toHaveValue("");
+});
+
+test("Seitenleiste zeigt Korrektur, Notiz, neue Wörter und Übersetzung", async ({ ext }) => {
+  const page = await ext.context.newPage();
+  await page.goto(ext.pageUrl);
+  const panel = await ext.context.newPage();
+  await panel.goto(`chrome-extension://${ext.extensionId}/sidepanel.html`);
+  await expect(panel.locator("#server-text")).toHaveText("bereit", { timeout: 10_000 });
+
+  await page.bringToFront();
+  await page.locator("#ta").click();
+  await dictate(page);
+  await expect(page.locator("#ta")).not.toHaveValue("", { timeout: 15_000 });
+
+  await expect(panel.locator("#reformulation")).toHaveText(FAKE_RESULT.correction.reformulation);
+  await expect(panel.locator("#note")).toContainText("Anmeldung");
+  await expect(panel.locator("#new-words-list li")).toHaveText(["die Anmeldung, die Anmeldungen: login"]);
+  await expect(panel.locator("#english strong").first()).toHaveText("two bugs");
+  await expect(panel.locator("#rec")).toBeHidden();
+
+  await panel.locator('button[data-tab="history"]').click();
+  await expect(panel.locator(".hist")).toHaveCount(1);
+
+  await panel.locator('button[data-tab="today"]').click();
+  await expect(panel.locator("#today-stats")).toContainText("1 Diktate");
+  await expect(panel.locator("#today-stats")).toContainText("artikel: 1×");
+});
+
+test("Seitenleiste zeigt Aufnahme-Anzeige während die Taste gehalten wird", async ({ ext }) => {
+  const page = await ext.context.newPage();
+  await page.goto(ext.pageUrl);
+  const panel = await ext.context.newPage();
+  await panel.goto(`chrome-extension://${ext.extensionId}/sidepanel.html`);
+  await page.bringToFront();
+  await page.locator("#ta").click();
+  await page.keyboard.down("ControlRight");
+  await expect(panel.locator("#rec")).toBeVisible({ timeout: 5000 });
+  await page.waitForTimeout(500);
+  await page.keyboard.up("ControlRight");
+  await expect(panel.locator("#rec")).toBeHidden({ timeout: 5000 });
+});
+
+test("Server nicht erreichbar: Fehler in der Seitenleiste, nichts eingefügt", async ({ ext, fake }) => {
+  await ext.sw.evaluate(() => chrome.storage.local.set({ serverUrl: "http://127.0.0.1:1" }));
+  const page = await ext.context.newPage();
+  await page.goto(ext.pageUrl);
+  const panel = await ext.context.newPage();
+  await panel.goto(`chrome-extension://${ext.extensionId}/sidepanel.html`);
+  await page.bringToFront();
+  await page.locator("#ta").click();
+  await dictate(page);
+  await expect(panel.locator("#error")).toContainText("Server", { timeout: 15_000 });
+  await expect(page.locator("#ta")).toHaveValue("");
+});
