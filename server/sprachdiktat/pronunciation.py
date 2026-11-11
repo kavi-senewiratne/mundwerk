@@ -1,4 +1,9 @@
-"""Aussprache-Analyse über OpenPronounce (eigene venv, CLI-Aufruf).
+"""Aussprache-Analyse: Laut-Erkenner als CLI in der eigenen venv ``server/.venv-pron``.
+
+Zwei Erkenner mit demselben JSON-Format:
+- ``hubert`` (Standard): ``pron_hubert.py`` mit HuBERT German IPA v2 (CC BY-NC, privat ok).
+- ``openpronounce``: die OpenPronounce-CLI (mehrsprachiger XLSR-Erkenner, für Deutsch verrauscht).
+Auswahl über ``MACHDAS_PRON_RECOGNIZER``; fällt der gewählte Erkenner aus, kommt der andere dran.
 
 Nur Einzelbefunde (abweichende Laute/Wörter) werden ausgewertet; die Gesamtnote ist
 für Deutsch nicht kalibriert und wird nur informativ mitgeführt.
@@ -17,28 +22,76 @@ from sprachdiktat.journal import Journal
 
 log = logging.getLogger(__name__)
 
-PRON_BIN = Path(__file__).resolve().parent.parent / ".venv-pron" / "bin" / "openpronounce"
+_VENV_PRON = Path(__file__).resolve().parent.parent / ".venv-pron"
+PRON_BIN = _VENV_PRON / "bin" / "openpronounce"
+PRON_PY = _VENV_PRON / "bin" / "python"
+HUBERT_CLI = Path(__file__).resolve().parent / "pron_hubert.py"
+RECOGNIZERS = ("hubert", "openpronounce")
+
+
+def recognizer() -> str:
+    """Gewählter Erkenner (``MACHDAS_PRON_RECOGNIZER``), Standard ``hubert``."""
+    name = os.environ.get("MACHDAS_PRON_RECOGNIZER", "hubert").strip().lower()
+    if name not in RECOGNIZERS:
+        raise ValueError(f"MACHDAS_PRON_RECOGNIZER={name!r}, erlaubt: {', '.join(RECOGNIZERS)}")
+    return name
+
+
+def hubert_available() -> bool:
+    return PRON_PY.exists() and HUBERT_CLI.exists()
+
+
+def openpronounce_available() -> bool:
+    return PRON_BIN.exists()
 
 
 def available() -> bool:
     if os.environ.get("MACHDAS_PRONUNCIATION", "1") == "0":
         return False
-    return PRON_BIN.exists()
+    return hubert_available() or openpronounce_available()
+
+
+def _run_json(name: str, cmd: list[str], timeout_s: float) -> dict:
+    proc = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout_s)
+    if proc.returncode != 0:
+        raise RuntimeError(f"{name} Exit {proc.returncode}: {proc.stderr[-400:]}")
+    start = proc.stdout.find("{")
+    if start == -1:
+        raise RuntimeError(f"{name} lieferte kein JSON")
+    return json.loads(proc.stdout[start:])
 
 
 def assess_with_openpronounce(wav_path: Path, text: str, lang: str = "de", timeout_s: float = 300) -> dict:
-    proc = subprocess.run(
-        [str(PRON_BIN), "--lang", lang, "--json", "--no-prosody", str(wav_path), text],
-        capture_output=True,
-        text=True,
-        timeout=timeout_s,
-    )
-    if proc.returncode != 0:
-        raise RuntimeError(f"openpronounce Exit {proc.returncode}: {proc.stderr[-400:]}")
-    start = proc.stdout.find("{")
-    if start == -1:
-        raise RuntimeError("openpronounce lieferte kein JSON")
-    return json.loads(proc.stdout[start:])
+    return _run_json("openpronounce", [str(PRON_BIN), "--lang", lang, "--json", "--no-prosody", str(wav_path), text], timeout_s)
+
+
+def assess_with_hubert(wav_path: Path, text: str, lang: str = "de", timeout_s: float = 300) -> dict:
+    return _run_json("pron_hubert", [str(PRON_PY), str(HUBERT_CLI), "--lang", lang, "--json", str(wav_path), text], timeout_s)
+
+
+def _assessor(name: str):
+    if name == "hubert":
+        return hubert_available, assess_with_hubert
+    return openpronounce_available, assess_with_openpronounce
+
+
+def assess(wav_path: Path, text: str, lang: str = "de", timeout_s: float = 300) -> dict:
+    """Erst der gewählte Erkenner, bei Fehler oder Nichtverfügbarkeit der andere."""
+    order = [recognizer()] + [r for r in RECOGNIZERS if r != recognizer()]
+    last_error: Exception | None = None
+    for name in order:
+        is_available, run = _assessor(name)
+        if not is_available():
+            continue
+        try:
+            return run(wav_path, text, lang, timeout_s=timeout_s)
+        except Exception as e:  # noqa: BLE001
+            last_error = e
+            log.warning("Erkenner %s fehlgeschlagen (%s), versuche den nächsten", name, e)
+    raise RuntimeError(f"kein Aussprache-Erkenner verfügbar ({last_error})")
+
+
+_default_assess = assess
 
 
 @dataclass
@@ -55,6 +108,7 @@ class Assessment:
     score: float | None
     phoneme_error_rate: float | None
     errors: list[WordError]
+    recognizer: str | None = None
 
 
 def _pick(d: dict, *keys, default=None):
@@ -86,6 +140,7 @@ def parse_assessment(data: dict) -> Assessment:
         score=_pick(data, "score"),
         phoneme_error_rate=_pick(diff, "phoneme_error_rate"),
         errors=errors,
+        recognizer=_pick(data, "recognizer"),
     )
 
 
@@ -128,7 +183,7 @@ def summarize_day(
     lang: str = "de",
     max_items: int = 5,
 ) -> DaySummary:
-    assess = assess or assess_with_openpronounce
+    assess = assess or _default_assess
     phone_counter: Counter = Counter()
     word_counter: Counter = Counter()
     examples: list[dict] = []
@@ -157,7 +212,12 @@ def summarize_day(
                 phone_counter[sub] += 1
             if len(examples) < 50:
                 examples.append({"word": err.word.lower(), "expected": err.expected, "actual": err.actual})
-        per_entry[entry.id] = {"score": a.score, "phoneme_error_rate": a.phoneme_error_rate, "errors": [asdict(e) for e in a.errors]}
+        per_entry[entry.id] = {
+            "recognizer": a.recognizer,
+            "score": a.score,
+            "phoneme_error_rate": a.phoneme_error_rate,
+            "errors": [asdict(e) for e in a.errors],
+        }
 
     summary = DaySummary(
         date=day,

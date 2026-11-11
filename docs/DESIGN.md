@@ -44,7 +44,38 @@ Chrome-Erweiterung (MV3)                 Lokaler Server (Python, localhost:7731)
 | 10 | Server-Start | systemd-Benutzerdienst. |
 | 11 | Lerntagebuch | Dauerhaft: `journal/YYYY-MM-DD.md`, `journal/entries.jsonl`, `journal/vokabeln.md`. Letzte Vokabeln gehen in den Prompt. |
 | 12 | Tagesbericht | 18:00 per systemd-Timer: häufigste Fehlerkategorien, Beispiele, Top-3-Baustellen. Markdown-Datei, Reiter „Heute", Desktop-Benachrichtigung. Audio wird lokal gespeichert. |
-| 13 | Aussprache | OpenPronounce (MIT) als Gerüst, Laut-Erkenner später gegen HuBERT German IPA v2 (CC BY-NC, privat ok) tauschen. Nur Einzelbefunde (abweichende Laute) werten, nicht die Gesamtnote. Abschaltbar. |
+| 13 | Aussprache | Laut-Erkenner **HuBERT German IPA v2** (CC BY-NC, privat ok) in eigener CLI `pron_hubert.py` mit dem JSON-Format von OpenPronounce; erwartete Laute weiter aus espeak-ng. OpenPronounce (MIT) bleibt als Fallback und per `MACHDAS_PRON_RECOGNIZER` wählbar. Nur Einzelbefunde (abweichende Laute) werten, nicht die Gesamtnote. Abschaltbar. Umgesetzt 2026-11-11, siehe „Aussprache-Erkenner“. |
+
+## Aussprache-Erkenner (2026-11-11)
+
+Vergleich auf der Piper-TTS-Aufnahme `server/tests/fixtures/deployment_de.wav`
+(perfekte Aussprache, 20 Wörter, 7 s):
+
+| Erkenner | Laut-Fehlerquote (PER) | Wortbefunde | Laufzeit (CPU) |
+|---|---|---|---|
+| OpenPronounce (XLSR-53 mehrsprachig + espeak) | 0,255 | 3 (fehler, login, der) – alle falsch | ≈ 25 s |
+| HuBERT German IPA v2 (`pron_hubert.py`) | 0,031 | 0 | ≈ 8 s |
+
+Was HuBERT anders macht: Das Modell ist auf espeak-ng-Lautschrift für Deutsch
+trainiert (Bundestag, Common Voice, MLS) und gibt Wortgrenzen, Betonung und
+Länge mit aus; der Vergleich entfernt Betonung und Länge auf beiden Seiten und
+zerlegt gehörte und erwartete Zeichenketten mit derselben Liste von
+Mehrzeichen-Lauten (aɪ, aʊ, ɔø, ts, tʃ, pf …), damit Diphthonge nicht als zwei
+Fehler zählen. Die Wort-Zuordnung, die Schwellen (40 % der Laute oder zwei
+Laute) und die Abschwächung durch plausible Posteriors sind von OpenPronounce
+übernommen, laufen aber ohne dessen Code (nur phonemizer, transformers, librosa).
+Sprachwechsel-Marker von espeak („(en) … (de)“ bei „Login“) werden entfernt;
+OpenPronounce zählte sie als Laute und meldete solche Wörter immer.
+
+Offen: Noch keine echten Aufnahmen unter `~/.local/share/mach-das/audio/`.
+Sobald welche da sind, beide Erkenner darauf laufen lassen
+(`MACHDAS_PRON_RECOGNIZER=openpronounce` für den Vergleich) und hier
+festhalten, welche Befunde plausibler sind; die Erwartung nach der TTS-Messung
+ist, dass OpenPronounce vor allem Rauschen des Erkenners meldet.
+
+Lizenz: HuBERT German IPA v2 steht unter **CC BY-NC 4.0** (Hugging Face,
+Autor q1805) und darf nur privat, nicht kommerziell genutzt werden; für eine
+kommerzielle Nutzung bleibt OpenPronounce (MIT) der Weg.
 
 ## Datenschutz
 
@@ -79,3 +110,5 @@ Server. Der Server schickt Text an Claude über das Firmen-Login.
 - Google Docs/Slides/Sheets laufen alle unter `docs.google.com`; diese Domain erzwingt den Zwischenablage-Pfad.
 - Playwright: Chromium mit `--use-file-for-fake-audio-capture=<wav>%noloop` spielt die Piper-Testaufnahme als Mikrofon ab; so läuft die komplette echte Kette im Test.
 - OpenPronounce läuft in einer eigenen venv (`server/.venv-pron`, CPU-Torch), um Konflikte mit faster-whisper zu vermeiden.
+- HuBERT German IPA v2 setzt Betonungszeichen oft hinter den Vokal statt davor und hat Satzzeichen-Müll im Vokabular („[“, „«“, „…“); beides wird vor dem Vergleich entfernt.
+- `hf download` (huggingface_hub 1.16) endet mit einem Typer-Traceback „Exit: 0“, obwohl der Download vollständig ist.

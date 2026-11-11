@@ -24,10 +24,24 @@ Daten liegen unter `~/.local/share/mach-das/` (`journal/`, `audio/`).
 cd server && python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
 ```
 
-Optional, für die Aussprache-Analyse (eigene Umgebung, CPU-Torch, ca. 4 GB):
+Optional, für die Aussprache-Analyse (eigene Umgebung, CPU-Torch, ca. 4 GB;
+`openpronounce` bringt transformers, phonemizer und librosa mit):
 
 ```bash
 cd server && python3 -m venv .venv-pron && .venv-pron/bin/pip install torch torchaudio --index-url https://download.pytorch.org/whl/cpu && .venv-pron/bin/pip install openpronounce
+```
+
+Der Laut-Erkenner ist standardmäßig **HuBERT German IPA v2**
+(`q1805/hubert_large-german-IPA-v2`, ca. 1,2 GB, wird beim ersten Lauf von
+Hugging Face geladen, oder vorab mit `.venv-pron/bin/hf download q1805/hubert_large-german-IPA-v2`).
+Mit `MACHDAS_PRON_RECOGNIZER=openpronounce` nimmt der Tagesbericht stattdessen
+den mehrsprachigen OpenPronounce-Erkenner; fällt der gewählte Erkenner aus,
+springt der andere ein. `MACHDAS_PRONUNCIATION=0` schaltet die Analyse ab.
+
+Von Hand prüfen (JSON wie `openpronounce --json`):
+
+```bash
+cd server && .venv-pron/bin/python sprachdiktat/pron_hubert.py tests/fixtures/deployment_de.wav "Ich habe heute das Deployment getestet und zwei Fehler gefunden. Der Login funktioniert nicht und der Export ist sehr langsam."
 ```
 
 Dienste einrichten (Server + Timer):
@@ -75,3 +89,11 @@ cd extension && tests/run-xvfb.sh        # Zwischenablage-Pfad mit Xvfb, xclip, 
 - Tastenkürzel wirken nur, wenn ein Chrome-Fenster den Fokus hat.
 - Google Sheets und Slides nehmen nur reinen Text an.
 - Aussprache-Bewertung ist für Deutsch nicht kalibriert; nur wiederkehrende Muster sind belastbar.
+
+## Lizenzen
+
+- OpenPronounce: MIT.
+- HuBERT German IPA v2 (`q1805/hubert_large-german-IPA-v2`): **CC BY-NC 4.0** – nur für
+  private, nicht-kommerzielle Nutzung; Namensnennung des Modellautors (q1805, Hugging Face).
+  Für eine kommerzielle Verwendung muss der Erkenner auf OpenPronounce zurückgestellt oder ein
+  anders lizenziertes Modell eingesetzt werden.

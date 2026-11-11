@@ -103,3 +103,117 @@ def test_report_prompt_includes_pronunciation_block_when_given(tmp_path):
     prompt = build_report_prompt(journal.entries_for("2026-11-11"), pronunciation=summary)
     assert "Aussprache" in prompt
     assert "ç" in prompt
+
+
+# --- Erkenner-Auswahl: HuBERT (Standard) mit Fallback OpenPronounce -------------------------------
+
+from pathlib import Path
+
+import pytest
+
+from sprachdiktat import pronunciation as pron
+
+
+def _both_available(monkeypatch, hubert=True, openpronounce=True):
+    monkeypatch.setattr(pron, "hubert_available", lambda: hubert)
+    monkeypatch.setattr(pron, "openpronounce_available", lambda: openpronounce)
+
+
+def test_default_recognizer_is_hubert(monkeypatch):
+    monkeypatch.delenv("MACHDAS_PRON_RECOGNIZER", raising=False)
+    assert pron.recognizer() == "hubert"
+    monkeypatch.setenv("MACHDAS_PRON_RECOGNIZER", "openpronounce")
+    assert pron.recognizer() == "openpronounce"
+    monkeypatch.setenv("MACHDAS_PRON_RECOGNIZER", "quatsch")
+    with pytest.raises(ValueError):
+        pron.recognizer()
+
+
+def test_available_needs_any_recognizer_and_respects_switch(monkeypatch):
+    monkeypatch.delenv("MACHDAS_PRONUNCIATION", raising=False)
+    _both_available(monkeypatch, hubert=False, openpronounce=False)
+    assert not pron.available()
+    _both_available(monkeypatch, hubert=True, openpronounce=False)
+    assert pron.available()
+    monkeypatch.setenv("MACHDAS_PRONUNCIATION", "0")
+    assert not pron.available()
+
+
+def test_assess_uses_hubert_first_and_falls_back_to_openpronounce(monkeypatch):
+    monkeypatch.delenv("MACHDAS_PRON_RECOGNIZER", raising=False)
+    _both_available(monkeypatch)
+    calls = []
+
+    def hubert(wav, text, lang="de", timeout_s=300):
+        calls.append("hubert")
+        raise RuntimeError("Modell fehlt")
+
+    def openpronounce(wav, text, lang="de", timeout_s=300):
+        calls.append("openpronounce")
+        return {"score": 1, "differences": {"phoneme_error_rate": 0.1, "errors": []}}
+
+    monkeypatch.setattr(pron, "assess_with_hubert", hubert)
+    monkeypatch.setattr(pron, "assess_with_openpronounce", openpronounce)
+    data = pron.assess(Path("x.wav"), "text", "de")
+    assert data["score"] == 1
+    assert calls == ["hubert", "openpronounce"]
+
+
+def test_assess_honours_setting_and_skips_missing_recognizer(monkeypatch):
+    monkeypatch.setenv("MACHDAS_PRON_RECOGNIZER", "openpronounce")
+    _both_available(monkeypatch)
+    calls = []
+    monkeypatch.setattr(pron, "assess_with_hubert", lambda *a, **k: calls.append("hubert"))
+    monkeypatch.setattr(pron, "assess_with_openpronounce", lambda *a, **k: calls.append("openpronounce") or {"differences": {}})
+    pron.assess(Path("x.wav"), "text")
+    assert calls == ["openpronounce"]
+
+    monkeypatch.delenv("MACHDAS_PRON_RECOGNIZER", raising=False)
+    _both_available(monkeypatch, hubert=False, openpronounce=True)
+    calls.clear()
+    pron.assess(Path("x.wav"), "text")
+    assert calls == ["openpronounce"]
+
+
+def test_assess_raises_when_every_recognizer_fails(monkeypatch):
+    monkeypatch.delenv("MACHDAS_PRON_RECOGNIZER", raising=False)
+    _both_available(monkeypatch)
+
+    def boom(*a, **k):
+        raise RuntimeError("kaputt")
+
+    monkeypatch.setattr(pron, "assess_with_hubert", boom)
+    monkeypatch.setattr(pron, "assess_with_openpronounce", boom)
+    with pytest.raises(RuntimeError):
+        pron.assess(Path("x.wav"), "text")
+
+
+def test_hubert_command_runs_cli_in_pron_venv(monkeypatch, tmp_path):
+    seen = {}
+
+    class Proc:
+        returncode = 0
+        stdout = 'Loading weights\n{"score": null, "recognizer": "x", "differences": {"errors": []}}\n'
+        stderr = ""
+
+    def run(cmd, **kw):
+        seen["cmd"] = cmd
+        return Proc()
+
+    monkeypatch.setattr(pron.subprocess, "run", run)
+    data = pron.assess_with_hubert(tmp_path / "a.wav", "Ich habe", lang="de")
+    assert data["recognizer"] == "x"
+    cmd = seen["cmd"]
+    assert cmd[0] == str(pron.PRON_PY) and cmd[1] == str(pron.HUBERT_CLI)
+    assert "--lang" in cmd and "de" in cmd and "--json" in cmd
+    assert cmd[-2:] == [str(tmp_path / "a.wav"), "Ich habe"]
+
+
+def test_summarize_day_records_recognizer_per_entry(tmp_path):
+    journal = Journal(tmp_path)
+    seed(journal, ["ich habe das getestet"])
+    data = dict(OPENPRONOUNCE_JSON, recognizer="hubert-test")
+    summarize_day(journal, "2026-11-11", assess=fake_assess_factory({"ich habe das getestet": data}))
+    saved = json.loads((tmp_path / "journal" / "aussprache-2026-11-11.json").read_text())
+    entry = next(iter(saved["entries"].values()))
+    assert entry["recognizer"] == "hubert-test"
