@@ -2,26 +2,39 @@
 const DEFAULT_SERVER = "http://127.0.0.1:7731";
 const HISTORY_LIMIT = 50;
 
-chrome.runtime.onInstalled.addListener(async () => {
-  chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: true }).catch(() => {});
-  // Chrome injiziert Content-Scripts nach (Neu-)Laden der Erweiterung nicht in bereits
-  // offene Tabs. Das holen wir hier nach; content.js schützt sich selbst vor Doppelstart.
+// Chrome injiziert Content-Scripts nach (Neu-)Laden der Erweiterung nicht in bereits
+// offene Tabs. Das holen wir nach; content.js schützt sich selbst vor Doppelstart und
+// löst ein verwaistes altes Skript ab. Läuft bei Installation UND bei jedem Start des
+// Hintergrundskripts (einmal pro Browser-Sitzung, Merker in storage.session).
+async function injectIntoOpenTabs(reason) {
   try {
+    const { injectedOnce } = await chrome.storage.session.get("injectedOnce");
+    if (injectedOnce && reason === "startup") return;
+    await chrome.storage.session.set({ injectedOnce: true });
     const tabs = await chrome.tabs.query({ url: ["http://*/*", "https://*/*"] });
     for (const t of tabs) {
-      // Einzeln und ohne allFrames: ein gesperrter Rahmen (z. B. Web Store, PDF) soll
-      // nicht den ganzen Tab verhindern; Unterrahmen holt sich das Skript beim nächsten Laden.
       if (/^https:\/\/chrome(web)?store\.google\.com/.test(t.url || "")) continue;
       try {
-        await chrome.scripting.executeScript({ target: { tabId: t.id }, files: ["content.js"] });
+        await chrome.scripting.executeScript({ target: { tabId: t.id, allFrames: true }, files: ["content.js"] });
       } catch (_) {
-        /* Tab erlaubt keine Injektion */
+        try {
+          await chrome.scripting.executeScript({ target: { tabId: t.id }, files: ["content.js"] });
+        } catch (_) {
+          /* Tab erlaubt keine Injektion */
+        }
       }
     }
   } catch (_) {
     /* z. B. keine Tabs */
   }
+}
+
+chrome.runtime.onInstalled.addListener(() => {
+  chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: true }).catch(() => {});
+  injectIntoOpenTabs("installed");
 });
+chrome.runtime.onStartup.addListener(() => injectIntoOpenTabs("startup"));
+injectIntoOpenTabs("startup");
 
 async function serverUrl() {
   const { serverUrl } = await chrome.storage.local.get("serverUrl");
