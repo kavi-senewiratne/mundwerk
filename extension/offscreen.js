@@ -3,7 +3,7 @@ const SAMPLE_RATE = 16000;
 let stream = null;
 let ctx = null;
 let source = null;
-let processor = null;
+let worklet = null;
 let chunks = [];
 let recording = false;
 
@@ -14,13 +14,13 @@ async function start() {
     audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true },
   });
   ctx = new AudioContext({ sampleRate: SAMPLE_RATE });
+  await ctx.audioWorklet.addModule(chrome.runtime.getURL("recorder-worklet.js"));
   source = ctx.createMediaStreamSource(stream);
-  processor = ctx.createScriptProcessor(4096, 1, 1);
-  processor.onaudioprocess = (e) => {
-    if (recording) chunks.push(new Float32Array(e.inputBuffer.getChannelData(0)));
+  worklet = new AudioWorkletNode(ctx, "recorder-processor", { numberOfInputs: 1, numberOfOutputs: 0, channelCount: 1 });
+  worklet.port.onmessage = (e) => {
+    if (recording) chunks.push(e.data);
   };
-  source.connect(processor);
-  processor.connect(ctx.destination);
+  source.connect(worklet);
   recording = true;
 }
 
@@ -54,7 +54,8 @@ async function stop() {
   recording = false;
   const rate = ctx.sampleRate;
   try {
-    processor.disconnect();
+    worklet.port.postMessage("stop");
+    worklet.disconnect();
     source.disconnect();
   } catch (_) {}
   stream.getTracks().forEach((t) => t.stop());
