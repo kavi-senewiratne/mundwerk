@@ -2,6 +2,11 @@
 (() => {
   if (window.__machDasLoaded) return;
   window.__machDasLoaded = true;
+  // Sichtbare Markierung im DOM (Content-Scripts leben in einer eigenen JS-Welt):
+  // document.documentElement.dataset.machDas === "1" zeigt, dass die Erweiterung aktiv ist.
+  try {
+    document.documentElement.dataset.machDas = "1";
+  } catch (_) {}
 
   const PTT_CODE = "ControlRight";
   let holding = false;
