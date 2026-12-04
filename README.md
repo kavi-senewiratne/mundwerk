@@ -1,24 +1,21 @@
 # Mundwerk
 
-Früher „Mach das!“ (umbenannt am 2026-12-04; Dienst- und Datenpfade heißen weiter `mach-das`).
+Formerly "Mach das!" (renamed on 2026-12-04; service and data paths are still called `mach-das`).
 
-Linke **Strg**-Taste gedrückt halten (in der Seitenleiste umstellbar; eine weitere Taste, Klick oder Mausrad während des Haltens bricht ab), auf Deutsch sprechen, loslassen. Die
-englische, formatierte Fassung landet im fokussierten Eingabefeld im Browser.
-Die deutsche Korrektur und die Aussprache zum Anhören (dein Wort, dann die richtige Aussprache) erscheinen in der Chrome-Seitenleiste. Abends gibt es
-einen Tagesbericht mit den häufigsten Fehlern, neuen Wörtern und
-Aussprache-Hinweisen.
+Hold the left **Ctrl** key (configurable in the side panel; any other key, click or mouse wheel while holding cancels), speak German, release. The English, formatted version lands in the focused input field in the browser.
+The German correction and the pronunciation playback (your word, then the correct pronunciation) appear in the Chrome side panel. In the evening there is a daily report with the most frequent mistakes, new words and pronunciation hints.
 
-Entscheidungen und Architektur: [docs/DESIGN.md](docs/DESIGN.md).
+Decisions and architecture: [docs/DESIGN.md](docs/DESIGN.md) (German).
 
-## Aufbau
+## Structure
 
-| Teil | Ort | Aufgabe |
+| Part | Location | Job |
 |---|---|---|
-| Chrome-Erweiterung (MV3) | `extension/` | Taste, Aufnahme, Einfügen, Seitenleiste |
-| Lokaler Server (FastAPI) | `server/` | Whisper (GPU), `claude -p`, Lerntagebuch, Zwischenablage-Fallback, Tagesbericht |
-| systemd-Units | `systemd/` | Server beim Anmelden, Bericht um 18:00 |
+| Chrome extension (MV3) | `extension/` | Key, recording, pasting, side panel |
+| Local server (FastAPI) | `server/` | Whisper (GPU), `claude -p`, learning journal, clipboard fallback, daily report |
+| systemd units | `systemd/` | Server at login, report at 18:00 |
 
-Daten liegen unter `~/.local/share/mach-das/` (`journal/`, `audio/`).
+Data lives under `~/.local/share/mach-das/` (`journal/`, `audio/`).
 
 ## Installation
 
@@ -26,77 +23,75 @@ Daten liegen unter `~/.local/share/mach-das/` (`journal/`, `audio/`).
 cd server && python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
 ```
 
-Optional, für die Aussprache-Analyse (eigene Umgebung, CPU-Torch, ca. 4 GB;
-`openpronounce` bringt transformers, phonemizer und librosa mit):
+Optional, for pronunciation analysis (separate environment, CPU torch, about 4 GB;
+`openpronounce` brings transformers, phonemizer and librosa):
 
 ```bash
 cd server && python3 -m venv .venv-pron && .venv-pron/bin/pip install torch torchaudio --index-url https://download.pytorch.org/whl/cpu && .venv-pron/bin/pip install openpronounce
 ```
 
-Der Laut-Erkenner ist standardmäßig **HuBERT German IPA v2**
-(`q1805/hubert_large-german-IPA-v2`, ca. 1,2 GB, wird beim ersten Lauf von
-Hugging Face geladen, oder vorab mit `.venv-pron/bin/hf download q1805/hubert_large-german-IPA-v2`).
-Mit `MACHDAS_PRON_RECOGNIZER=openpronounce` nimmt der Tagesbericht stattdessen
-den mehrsprachigen OpenPronounce-Erkenner; fällt der gewählte Erkenner aus,
-springt der andere ein. `MACHDAS_PRONUNCIATION=0` schaltet die Analyse ab.
+The phone recogniser defaults to **HuBERT German IPA v2**
+(`q1805/hubert_large-german-IPA-v2`, about 1.2 GB, downloaded from Hugging Face on first run,
+or ahead of time with `.venv-pron/bin/hf download q1805/hubert_large-german-IPA-v2`).
+With `MACHDAS_PRON_RECOGNIZER=openpronounce` the daily report uses the multilingual
+OpenPronounce recogniser instead; if the chosen recogniser fails, the other one steps in.
+`MACHDAS_PRONUNCIATION=0` disables the analysis.
 
-Von Hand prüfen (JSON wie `openpronounce --json`):
+Manual check (JSON like `openpronounce --json`):
 
 ```bash
 cd server && .venv-pron/bin/python sprachdiktat/pron_hubert.py tests/fixtures/deployment_de.wav "Ich habe heute das Deployment getestet und zwei Fehler gefunden. Der Login funktioniert nicht und der Export ist sehr langsam."
 ```
 
-Dienste einrichten (Server + Timer):
+Set up the services (server + timer):
 
 ```bash
 ./install.sh
 ```
 
-Erweiterung laden: `chrome://extensions` → Entwicklermodus → „Entpackte
-Erweiterung laden" → Ordner `extension/`. Dann einmal das Symbol klicken, die
-Seitenleiste öffnen und auf „Mikrofon erlauben" klicken.
+Load the extension: `chrome://extensions` → Developer mode → "Load unpacked" → folder `extension/`.
+Then click the icon once, open the side panel and click "Allow microphone".
 
-## Bedienung
+## Usage
 
-- **Diktieren:** In ein Feld klicken, linke Strg-Taste halten, sprechen, loslassen. Nach etwa fünf Sekunden steht der englische Text im Feld. Rückgängig mit Strg+Z.
-- **Ohne Feld / Google Docs:** Der Text kommt über die Zwischenablage und ein simuliertes Strg+V. Die alte Zwischenablage wird danach wiederhergestellt.
-- **Seitenleiste:** Reiter „Jetzt" (Korrektur, Aussprache zum Anhören) und „Verlauf". Der Tagesbericht liegt als Datei unter `journal/` (Desktop-Benachrichtigung um 18:00).
-- **Aussprache:** Nach dem Diktat erscheint im Reiter „Jetzt" nach etwa 10 bis 20 Sekunden die Karte „Aussprache": das Transkript mit markierten Wörtern. Ein Klick aufs Wort öffnet „Du" (dein Wort, aus der Aufnahme geschnitten) und „Richtig" (Piper-Stimme `de_DE-thorsten-medium`, Pfad über `MACHDAS_TTS_VOICE`, Standard `server/tests/fixtures/`). Der Tagesbericht fasst die wiederkehrenden Muster des Tages zusammen.
-- **Tagesbericht von Hand:** `cd server && .venv/bin/python -m sprachdiktat.report`
+- **Dictate:** click into a field, hold the left Ctrl key, speak, release. After about five seconds the English text is in the field. Undo with Ctrl+Z.
+- **No field / Google Docs:** the text arrives via the clipboard and a simulated Ctrl+V. The previous clipboard content is restored afterwards.
+- **Side panel:** tabs "Jetzt" (correction, pronunciation playback) and "Verlauf" (history). The daily report is a file under `journal/` (desktop notification at 18:00).
+- **Pronunciation:** about 10 to 20 seconds after a dictation the "Aussprache" card appears in the "Jetzt" tab: the transcript with marked words. Clicking a word opens "Du" (your word, cut from the recording) and "Richtig" (Piper voice `de_DE-thorsten-medium`, path via `MACHDAS_TTS_VOICE`, default `server/tests/fixtures/`). The daily report summarises the recurring patterns of the day.
+- **Daily report by hand:** `cd server && .venv/bin/python -m sprachdiktat.report`
 
 ## Tests
 
 ```bash
-cd server && .venv/bin/pytest            # schnell, ohne GPU/Claude
+cd server && .venv/bin/pytest            # fast, no GPU/Claude
 ```
 
 ```bash
-cd server && .venv/bin/pytest -m ""      # inkl. Whisper (GPU) und echtem claude -p
+cd server && .venv/bin/pytest -m ""      # incl. Whisper (GPU) and real claude -p
 ```
 
 ```bash
-cd extension && npx playwright test --project=fake-server   # Erweiterung mit Fake-Mikrofon/-Server
+cd extension && npx playwright test --project=fake-server   # extension with fake microphone/server
 ```
 
 ```bash
-cd extension && npx playwright test --project=real-server   # gegen laufenden Server auf 7731
+cd extension && npx playwright test --project=real-server   # against a running server on 7731
 ```
 
 ```bash
-cd extension && tests/run-xvfb.sh        # Zwischenablage-Pfad mit Xvfb, xclip, xdotool
+cd extension && tests/run-xvfb.sh        # clipboard path with Xvfb, xclip, xdotool
 ```
 
-## Bekannte Grenzen
+## Known limits
 
-- Nur X11 für den Zwischenablage-Fallback (xclip, xdotool). Unter Wayland fehlt dieser Pfad.
-- Tastenkürzel wirken nur, wenn ein Chrome-Fenster den Fokus hat.
-- Google Sheets und Slides nehmen nur reinen Text an.
-- Aussprache-Bewertung ist für Deutsch nicht kalibriert; nur wiederkehrende Muster sind belastbar.
+- The clipboard fallback is X11 only (xclip, xdotool). Under Wayland this path is missing.
+- Keyboard shortcuts only work while a Chrome window has focus.
+- Google Sheets and Slides accept plain text only.
+- Pronunciation scoring is not calibrated for German; only recurring patterns are reliable.
 
-## Lizenzen
+## Licences
 
 - OpenPronounce: MIT.
-- HuBERT German IPA v2 (`q1805/hubert_large-german-IPA-v2`): **CC BY-NC 4.0** – nur für
-  private, nicht-kommerzielle Nutzung; Namensnennung des Modellautors (q1805, Hugging Face).
-  Für eine kommerzielle Verwendung muss der Erkenner auf OpenPronounce zurückgestellt oder ein
-  anders lizenziertes Modell eingesetzt werden.
+- HuBERT German IPA v2 (`q1805/hubert_large-german-IPA-v2`): **CC BY-NC 4.0**, private, non-commercial use only;
+  credit the model author (q1805, Hugging Face). For commercial use switch the recogniser back to
+  OpenPronounce or use a differently licensed model.
