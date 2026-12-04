@@ -10,6 +10,7 @@ für Deutsch nicht kalibriert und wird nur informativ mitgeführt.
 """
 
 import json
+import re
 import logging
 import os
 import queue
@@ -167,6 +168,18 @@ def _known(phone: str) -> bool:
     return _canon(phone) in PHONE_NAMES
 
 
+_VOWELS = {"ɪ", "i", "ʏ", "y", "œ", "ø", "ɛ", "e", "ə", "ɜ", "a", "ɑ", "ɔ", "o", "ʊ", "u", "aɪ", "aʊ", "ɔø", "ɒ"}
+
+
+def _same_class(a: str, b: str) -> bool:
+    return (_canon(a) in _VOWELS) == (_canon(b) in _VOWELS)
+
+
+def short_label(phone: str) -> str:
+    """Lautname ohne Klammern, für die Leiste unter den Knöpfen: »ch« wie in »ich«, »i« kurz, wie in »bitte«."""
+    return describe_phone(phone).replace(" (", " ").replace(")", "")
+
+
 @dataclass
 class WordError:
     word: str
@@ -178,21 +191,38 @@ class WordError:
     n_phones: int = 0
     phone_distance: int | None = None
     foreign: bool = False
+    position: int | None = None  # Index im Wort-Raster des Transkripts (siehe pron_hubert._WORD_RE)
+    start: float | None = None   # Sekunden in der Aufnahme, nur vom HuBERT-Erkenner
+    end: float | None = None
+
+    def focus(self) -> dict | None:
+        """Der EINE Befund, den die Leiste zeigt (Entscheidung 14c, 2026-12-04): ``expected`` und ``heard`` als
+        Lautnamen ohne Klammern, ``heard`` ist None für einen fehlenden Laut.
+
+        Reihenfolge: eine Vertauschung Vokal↔Vokal bzw. Konsonant↔Konsonant (echte Aussprache), sonst ein fehlender
+        Laut, sonst die erste benennbare Vertauschung. Vertauschungen über die Klassen hinweg (»t« klang wie »e«) sind
+        meist Zuordnungsfehler des Erkenners und verwirren mehr, als sie helfen. Laute ohne deutschen Namen
+        (Erkenner-Symbole wie ʔ) werden weggelassen statt roh gezeigt.
+        """
+        subs = [(e, a) for e, a in self.phone_subs if _known(e) and _known(a)]
+        missing = [p for p in self.missing if _known(p)]
+        pick = next((s for s in subs if _same_class(*s)), None)
+        if pick:
+            return {"expected": short_label(pick[0]), "heard": short_label(pick[1]), "phone": _canon(pick[0])}
+        if missing:
+            return {"expected": short_label(missing[0]), "heard": None, "phone": _canon(missing[0])}
+        if subs:
+            return {"expected": short_label(subs[0][0]), "heard": short_label(subs[0][1]), "phone": _canon(subs[0][0])}
+        return None
 
     def hint(self) -> str:
-        """Ein deutscher Satz, den ein Lerner versteht: »Das »ch« (wie in »ich«) klang wie »sch«.«
-
-        Laute ohne deutschen Namen (Erkenner-Symbole wie ʔ) werden weggelassen statt roh gezeigt.
-        """
-        parts = [f"das {describe_phone(exp)} klang wie {describe_phone(act)}"
-                 for exp, act in self.phone_subs if _known(exp) and _known(act)]
-        missing = [describe_phone(p) for p in self.missing if _known(p)]
-        if missing:
-            parts.append("nicht zu hören: " + ", ".join(missing))
-        if not parts:
+        """Ein deutscher Satz zum Befund aus :meth:`focus`: »Das »ch« wie in »ich« klang wie »sch«.«"""
+        f = self.focus()
+        if not f:
             return "Klang anders als erwartet."
-        text = "; ".join(parts)
-        return text[0].upper() + text[1:] + "."
+        if f["heard"] is None:
+            return f"Nicht zu hören: {f['expected']}."
+        return f"Das {f['expected']} klang wie {f['heard']}."
 
     def tips(self) -> list[str]:
         """Je abweichendem erwarteten Laut ein Übungstipp, ohne Wiederholungen."""
@@ -242,6 +272,9 @@ def parse_assessment(data: dict) -> Assessment:
                 n_phones=len(phones),
                 phone_distance=_pick(e, "phone_distance"),
                 foreign=bool(e.get("foreign")),
+                position=_pick(e, "position"),
+                start=_pick(e, "start"),
+                end=_pick(e, "end"),
             )
         )
     return Assessment(
@@ -386,15 +419,29 @@ def summarize_day(
 # --- Sofort-Hinweise nach dem Diktat ----------------------------------------------------------------
 
 # Wortbefunde unter dieser Sicherheit (0-1, aus dem Erkenner) werden in der Seitenleiste nicht gezeigt.
-LIVE_MIN_CONFIDENCE = 0.8
+LIVE_MIN_CONFIDENCE = 0.6  # Wort-Sicherheit = Summe der Laut-Sicherheiten (gedeckelt bei 1); 2026-12-04 von 0,8 gesenkt
+_TOKEN_RE = re.compile(r"[\w']+")
 
 
-def live_findings(data: dict) -> dict:
-    """Befunde eines Erkenner-Laufs für die Seitenleiste: nur sichere Wortbefunde, kompakt."""
+def english_tokens(english: str | None) -> frozenset[str]:
+    """Wörter des englischen Textes, exakt in ihrer Schreibung (Namen und englische Wörter stehen dort wörtlich)."""
+    return frozenset(_TOKEN_RE.findall(english or ""))
+
+
+def live_findings(data: dict, transcript: str = "", english: str | None = None) -> dict:
+    """Befunde eines Erkenner-Laufs für die Seitenleiste: nur sichere Wortbefunde, kompakt.
+
+    Namen und englische Wörter (Kevin, RoboPark, Facility Team, on) stehen wörtlich auch im englischen Text;
+    solche Wörter werden nicht bewertet, espeak erwartet für sie deutsche Laute, die niemand spricht.
+    """
     a = parse_assessment(data)
-    findings, skipped = [], {"foreign": [], "unrecognised": []}
+    findings, skipped = [], {"foreign": [], "unrecognised": [], "name": []}
+    words = _TOKEN_RE.findall(transcript)
+    english_words = english_tokens(english)
     for e in a.errors:
         kind = classify(e)
+        if kind == "ok" and e.position is not None and 0 <= e.position < len(words) and words[e.position] in english_words:
+            kind = "name"
         if kind != "ok":
             skipped[kind].append(e.word)
             continue
@@ -402,7 +449,11 @@ def live_findings(data: dict) -> dict:
             continue
         findings.append({
             "word": e.word,
+            "position": e.position,
+            "start": e.start,
+            "end": e.end,
             "hint": e.hint(),
+            "focus": e.focus(),
             "tips": e.tips(),
             "expected": e.expected,
             "actual": e.actual,
@@ -479,7 +530,7 @@ class PronunciationWorker:
         out: dict = {"id": entry.id, "findings": []}
         try:
             data = self.assess(self.journal.audio_dir / entry.audio_file, entry.transcript, self.lang)
-            out.update(live_findings(data))
+            out.update(live_findings(data, entry.transcript, entry.english_markdown))
         except Exception as e:  # noqa: BLE001
             log.warning("Sofort-Aussprache für %s fehlgeschlagen: %s", entry.id, e)
             out["error"] = str(e)

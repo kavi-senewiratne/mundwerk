@@ -1,8 +1,10 @@
-# Mach das!
+# Mundwerk
+
+Früher „Mach das!“ (umbenannt am 2026-12-04; Dienst- und Datenpfade heißen weiter `mach-das`).
 
 Linke **Strg**-Taste gedrückt halten (in der Seitenleiste umstellbar; eine weitere Taste, Klick oder Mausrad während des Haltens bricht ab), auf Deutsch sprechen, loslassen. Die
 englische, formatierte Fassung landet im fokussierten Eingabefeld im Browser.
-Die deutsche Korrektur erscheint in der Chrome-Seitenleiste. Abends gibt es
+Die deutsche Korrektur und die Aussprache zum Anhören (dein Wort, dann die richtige Aussprache) erscheinen in der Chrome-Seitenleiste. Abends gibt es
 einen Tagesbericht mit den häufigsten Fehlern, neuen Wörtern und
 Aussprache-Hinweisen.
 
@@ -58,8 +60,8 @@ Seitenleiste öffnen und auf „Mikrofon erlauben" klicken.
 
 - **Diktieren:** In ein Feld klicken, linke Strg-Taste halten, sprechen, loslassen. Nach etwa fünf Sekunden steht der englische Text im Feld. Rückgängig mit Strg+Z.
 - **Ohne Feld / Google Docs:** Der Text kommt über die Zwischenablage und ein simuliertes Strg+V. Die alte Zwischenablage wird danach wiederhergestellt.
-- **Seitenleiste:** Reiter „Jetzt" (Korrektur, Aussprache, Übersetzung, Transkript), „Verlauf", „Heute" (Fehlerstatistik, Tagesbericht).
-- **Aussprache:** Nach dem Diktat erscheint im Reiter „Jetzt" nach etwa 10 bis 20 Sekunden die Karte „Aussprache" mit auffälligen Wörtern (erwartete und gehörte Laute). Der Tagesbericht fasst die wiederkehrenden Muster des Tages zusammen.
+- **Seitenleiste:** Reiter „Jetzt" (Korrektur, Aussprache zum Anhören) und „Verlauf". Der Tagesbericht liegt als Datei unter `journal/` (Desktop-Benachrichtigung um 18:00).
+- **Aussprache:** Nach dem Diktat erscheint im Reiter „Jetzt" nach etwa 10 bis 20 Sekunden die Karte „Aussprache": das Transkript mit markierten Wörtern. Ein Klick aufs Wort öffnet „Du" (dein Wort, aus der Aufnahme geschnitten) und „Richtig" (Piper-Stimme `de_DE-thorsten-medium`, Pfad über `MACHDAS_TTS_VOICE`, Standard `server/tests/fixtures/`). Der Tagesbericht fasst die wiederkehrenden Muster des Tages zusammen.
 - **Tagesbericht von Hand:** `cd server && .venv/bin/python -m sprachdiktat.report`
 
 ## Tests

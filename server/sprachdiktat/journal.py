@@ -98,7 +98,8 @@ class Journal:
                 f.write("Neue Wörter:\n")
                 for w in words:
                     plural = f", {w['plural']}" if w.get("plural") else ""
-                    f.write(f"- {w['word']}{plural}: {w['meaning']}\n")
+                    example = f" – „{w['example']}“" if w.get("example") else ""
+                    f.write(f"- {w['word']}{plural}: {w['meaning']}{example}\n")
                 f.write("\n")
             if e.error_tags:
                 f.write(f"_Fehlerarten: {', '.join(e.error_tags)}_\n\n")
@@ -125,6 +126,12 @@ class Journal:
             if line.strip():
                 out.append(Entry(**json.loads(line)))
         return out
+
+    def get(self, entry_id: str) -> Entry | None:
+        for e in reversed(self.all_entries()):
+            if e.id == entry_id:
+                return e
+        return None
 
     def entries_for(self, date: str) -> list[Entry]:
         return [e for e in self.all_entries() if e.date == date]

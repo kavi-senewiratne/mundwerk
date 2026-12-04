@@ -42,12 +42,24 @@ DROP_CHARS = set("ˈˌː[]«»¡—“”…ʲ|?")
 _MARKER_RE = re.compile(r"^\(\w+\)$")  # phonemizer-Sprachwechsel wie "(en)" ... "(de)"
 _WORD_RE = re.compile(r"\b[\w']+\b")
 
-# Schwellen wie in OpenPronounce (openpronounce/phones.py)
-PHONE_ERROR_THRESHOLD = 0.4
-PHONE_ERROR_MIN_EDITS = 2
+# Schwellen: bis 2026-12-04 wie OpenPronounce (40 % der Laute oder zwei Laute; Abweichung zählt null, sobald das
+# Modell dem erwarteten Laut >= 5 % gibt). Damit fiel »Fläche« -> /flɛʃə/ (ç 11,7 % plausibel) nie auf. Jetzt: ein
+# Wort gilt als auffällig ab 20 % abweichender Laute oder einem Laut, der mit >= 0,6 sicher abweicht (Summe der
+# Laut-Sicherheiten); die Plausibilität schwächt linear bis 50 % ab (ç mit 11,7 % -> Laut-Sicherheit 0,77 -> Befund).
+PHONE_ERROR_THRESHOLD = 0.2
+PHONE_ERROR_MIN_EDITS = 0.6
 FINAL_EXTRA_COST = 0.25
 FINAL_DELETION_COST = 0.5
-PHONE_PLAUSIBLE_POSTERIOR = 0.05
+PHONE_PLAUSIBLE_POSTERIOR = 0.5
+# Strenger nur bei Vertauschungen (2026-12-04, Nutzer: „strenger sein, mehr Wörter korrigieren“): ein anderer Laut
+# an der Stelle (ch -> k, ng -> n) ist fast immer echter Akzent, ein fehlender Laut (Schwa, End-t, r) meist
+# Erkenner-Rauschen; die Piper-Referenz liefert bei schärferen Auslassungs-Schwellen sofort Fehlalarme, bei
+# schärferen Vertauschungs-Schwellen keinen. Darum: Vertauschung ab Sicherheit 0,3, Plausibilität erst ab 80 %
+# entlastend; Auslassungen bleiben bei 0,6 / 50 %.
+PHONE_SWAP_MIN_EDITS = 0.3
+PHONE_SWAP_PLAUSIBLE_POSTERIOR = 0.8
+# HuBERT-large: 320 Abtastwerte je CTC-Frame bei 16 kHz = 20 ms. Daraus werden die Wortzeiten für die Seitenleiste.
+FRAME_SECONDS = 0.02
 
 
 # --- Zerlegung in Laute -----------------------------------------------------------------------------
@@ -175,12 +187,14 @@ def _phone_reports(group, actual, matched, plausibility: Plausibility | None, ne
     for k, expected in enumerate(group):
         heard_idx = sorted(local[k])
         heard = [actual[j] for j in heard_idx]
+        swap = False
         if heard == [expected]:
             cost = 0.0
         elif expected in heard:
             cost = FINAL_EXTRA_COST if k == last else 1.0
         elif heard:
             cost = 1.0
+            swap = True  # anderer Laut an der Stelle: strenger bewertet als eine Auslassung
         else:
             cost = FINAL_DELETION_COST if k == last else 1.0
         confidence = cost
@@ -193,18 +207,21 @@ def _phone_reports(group, actual, matched, plausibility: Plausibility | None, ne
                 global_idx = [max(previous) if previous else neighbours[0], min(following) if following else neighbours[1]]
                 global_idx = [i for i in global_idx if i is not None]
             plausible = plausibility(expected, global_idx) if global_idx else 0.0
-            confidence = cost * (1.0 - min(1.0, plausible / PHONE_PLAUSIBLE_POSTERIOR))
-        reports.append({"expected": expected, "heard": "".join(heard), "confidence": round(confidence, 3)})
+            relief = PHONE_SWAP_PLAUSIBLE_POSTERIOR if swap else PHONE_PLAUSIBLE_POSTERIOR
+            confidence = cost * (1.0 - min(1.0, plausible / relief))
+        reports.append({"expected": expected, "heard": "".join(heard), "confidence": round(confidence, 3), "swap": swap})
     return reports
 
 
 def compare(words: list[str], groups: list[list[str]], heard: list[str],
             plausibility: Plausibility | None = None, heard_confidence: list[float] | None = None,
-            foreign_positions: set[int] | None = None) -> dict:
+            foreign_positions: set[int] | None = None, heard_spans: list[tuple[int, int]] | None = None) -> dict:
     """Vergleicht gehörte Laute mit den erwarteten pro Wort; Ergebnis im Format von ``differences``.
 
     ``plausibility(phone, heard_indices)`` liefert optional, wie plausibel ``phone`` an der Stelle der
     gehörten Laute war (Posterior 0-1); hohe Plausibilität schwächt den Befund ab (wie OpenPronounce).
+    ``heard_spans`` (Frame-Bereich je gehörtem Laut) ergibt je Befund ``start``/``end`` in Sekunden, damit
+    die Seitenleiste das Wort aus der Aufnahme abspielen kann.
     """
     expected = [p for g in groups for p in g]
     per = edit_distance(expected, heard) / len(expected) if expected else (1.0 if heard else 0.0)
@@ -227,18 +244,23 @@ def compare(words: list[str], groups: list[list[str]], heard: list[str],
         neighbours = (max(before) if before else None, min(after) if after else None)
         reports = _phone_reports(group, actual, matched, plausibility, neighbours)
         edits = sum(r["confidence"] for r in reports)
-        if edits / len(group) >= PHONE_ERROR_THRESHOLD or edits >= PHONE_ERROR_MIN_EDITS:
-            errors.append({
+        swaps = sum(r["confidence"] for r in reports if r["swap"])
+        if edits / len(group) >= PHONE_ERROR_THRESHOLD or edits >= PHONE_ERROR_MIN_EDITS or swaps >= PHONE_SWAP_MIN_EDITS:
+            error = {
                 "position": position,
                 "word": word,
                 "expected": "".join(group),
                 "actual": "".join(actual),
                 "actual_word": "",
                 "phone_distance": distance,
-                "confidence": round(min(1.0, max(edits / len(group), edits / PHONE_ERROR_MIN_EDITS)), 3),
+                "confidence": round(min(1.0, max(edits / len(group), edits / PHONE_ERROR_MIN_EDITS, swaps / PHONE_SWAP_MIN_EDITS)), 3),
                 "foreign": position in (foreign_positions or ()),
                 "phones": reports,
-            })
+            }
+            if heard_spans and matched:
+                error["start"] = round(min(heard_spans[j][0] for j in matched) * FRAME_SECONDS, 3)
+                error["end"] = round(max(heard_spans[j][1] for j in matched) * FRAME_SECONDS, 3)
+            errors.append(error)
             words_with_errors.append(word)
     return {
         "expected_phones": [list(g) for g in groups],
@@ -415,7 +437,7 @@ def assess(audio_path: str, text: str, lang: str = "de", model_id: str = MODEL_I
     words, groups, foreign = expected_phones(text, lang)
     return build_result(list(words), [list(g) for g in groups], rec.phones, rec.transcribe, lang, model_id,
                         plausibility=posterior_plausibility(rec), heard_confidence=rec.confidences,
-                        foreign_positions=set(foreign))
+                        foreign_positions=set(foreign), heard_spans=rec.spans)
 
 
 def main(argv=None) -> int:

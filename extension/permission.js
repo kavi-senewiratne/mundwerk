@@ -1,4 +1,4 @@
-// Mach das! – Mikrofon-Freigabe aus einem normalen Tab (in der Seitenleiste verwirft Chrome die Nachfrage).
+// Mundwerk – Mikrofon-Freigabe aus einem normalen Tab (in der Seitenleiste verwirft Chrome die Nachfrage).
 const $ = (id) => document.getElementById(id);
 
 async function ask() {

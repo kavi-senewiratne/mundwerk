@@ -96,13 +96,13 @@ def generate_report(
     path.write_text(markdown + "\n", encoding="utf-8")
     log.info("Tagesbericht geschrieben: %s", path)
     if notify:
-        _notify(f"Mach das! – Tagesbericht {day}", f"{len(entries)} Diktate ausgewertet. Reiter „Heute“ in der Seitenleiste.")
+        _notify(f"Mundwerk – Tagesbericht {day}", f"{len(entries)} Diktate ausgewertet: {path}")
     return path
 
 
 def _notify(title: str, body: str) -> None:
     try:
-        subprocess.run(["notify-send", "-a", "Mach das!", title, body], timeout=5, check=False)
+        subprocess.run(["notify-send", "-a", "Mundwerk", title, body], timeout=5, check=False)
     except Exception:  # noqa: BLE001
         log.debug("notify-send nicht verfügbar")
 

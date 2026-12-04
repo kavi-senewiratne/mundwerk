@@ -58,7 +58,18 @@ class WhisperTranscriber:
         from faster_whisper import WhisperModel
 
         log.info("Lade Whisper %s (%s, %s)…", model_size, device, compute_type)
-        self.model = WhisperModel(model_size, device=device, compute_type=compute_type)
+        try:
+            self.model = WhisperModel(model_size, device=device, compute_type=compute_type)
+            self.device = device
+        except (ValueError, RuntimeError) as e:
+            # Vorfall 2026-12-04: NVIDIA-Userspace ≠ Kernelmodul nach einem apt-Update, bis zum Neustart ist die GPU
+            # weg ("Requested float16 compute type, but the target device … do not support"). Lieber langsam auf
+            # der CPU diktieren als gar nicht.
+            if device == "cpu":
+                raise
+            log.warning("Whisper auf %s/%s nicht ladbar (%s), weiche auf CPU/int8 aus (langsamer)", device, compute_type, e)
+            self.model = WhisperModel(model_size, device="cpu", compute_type="int8")
+            self.device = "cpu"
 
     def transcribe(self, wav_bytes: bytes) -> Transcript:
         audio = _to_float32_16k(wav_bytes)

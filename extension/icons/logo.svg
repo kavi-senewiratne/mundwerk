@@ -1,18 +1,7 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128">
-  <!-- Mach das! – Sprechblase mit Mikrofon -->
-  <defs>
-    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0" stop-color="#2A84F0"/>
-      <stop offset="1" stop-color="#1557B0"/>
-    </linearGradient>
-  </defs>
-  <rect x="0" y="0" width="128" height="128" rx="28" fill="url(#bg)"/>
-  <!-- Sprechblase -->
-  <path fill="#FFFFFF"
-        d="M30 24 h68 a14 14 0 0 1 14 14 v44 a14 14 0 0 1 -14 14 h-40 l-20 16 v-16 h-8 a14 14 0 0 1 -14 -14 v-44 a14 14 0 0 1 14 -14 z"/>
-  <!-- Mikrofon (in Blau, als Aussparung) -->
-  <rect x="54" y="36" width="20" height="34" rx="10" fill="#1557B0"/>
-  <path d="M44 58 a20 20 0 0 0 40 0" fill="none" stroke="#1557B0" stroke-width="6" stroke-linecap="round"/>
-  <line x1="64" y1="78" x2="64" y2="86" stroke="#1557B0" stroke-width="6" stroke-linecap="round"/>
-  <line x1="54" y1="86" x2="74" y2="86" stroke="#1557B0" stroke-width="6" stroke-linecap="round"/>
+  <!-- Mundwerk – Sprechblase mit Klangbalken auf Creme-Kachel, Navy-Outline, harter Offset-Schatten (gewählt 2026-12-04) -->
+  <rect x="12" y="12" width="104" height="104" rx="26" fill="#26264f"/>
+  <rect x="6" y="6" width="104" height="104" rx="26" fill="#FAF7F0" stroke="#26264f" stroke-width="6"/>
+  <path d="M34 30h48a12 12 0 0 1 12 12v26a12 12 0 0 1-12 12H56l-14 12V80h-8a12 12 0 0 1-12-12V42a12 12 0 0 1 12-12z" fill="#f7c550" stroke="#26264f" stroke-width="6" stroke-linejoin="round"/>
+  <path d="M44 52v10M54 44v26M64 48v18M74 42v30M84 52v10" stroke="#26264f" stroke-width="6" stroke-linecap="round"/>
 </svg>

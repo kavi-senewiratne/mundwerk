@@ -28,6 +28,7 @@ def test_dictation_is_written_to_journal_files(tmp_path):
     text = daily[0].read_text()
     assert "Ich habe heute das Deployment" in text
     assert "der Fehler" in text
+    assert "– „zwei **Fehler** gefunden“" in text  # Beispielsatz im Tagebuch
 
     vocab = (tmp_path / "journal" / "vokabeln.md").read_text()
     assert "der Fehler" in vocab and "bug, error" in vocab

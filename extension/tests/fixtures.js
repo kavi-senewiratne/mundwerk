@@ -25,11 +25,11 @@ const FAKE_RESULT = {
   id: "20261111-120000-abc123",
   transcript: "Ich habe heute das Deployment getestet und zwei Fehler gefunden.",
   english_markdown: "I tested the deployment today and found **two bugs**:\n\n- **Login**: fails\n- **Export**: slow",
-  english_html: "<p>I tested the deployment today and found <strong>two bugs</strong>:</p>\n<ul>\n<li><strong>Login</strong>: fails</li>\n<li><strong>Export</strong>: slow</li>\n</ul>",
+  english_html: "<p>I tested the deployment today and found <strong>two bugs</strong>:</p><ul><li><strong>Login</strong>: fails</li><li><strong>Export</strong>: slow</li></ul>",
   correction: {
     reformulation: "Ich habe heute das Deployment getestet und zwei Fehler gefunden.",
     note: "Man sagt „die Anmeldung“ statt „der Login“.",
-    new_words: [{ word: "die Anmeldung", plural: "die Anmeldungen", meaning: "login" }],
+    new_words: [{ word: "die Anmeldung", plural: "die Anmeldungen", meaning: "login", example: "Die **Anmeldung** schlägt fehl." }],
   },
   error_tags: ["artikel"],
 };
@@ -40,16 +40,17 @@ const FAKE_PRON = {
   phoneme_error_rate: 0.11,
   findings: [
     {
-      word: "nachrichten",
-      hint: "Das »ch« (wie in »ach«) klang wie »k«; das »ch« (wie in »ich«) klang wie »s« (scharf, wie in »Haus«).",
-      tips: [
-        "Für »ch« wie in »ach«: weiter hinten im Hals reiben, wie beim leisen Räuspern.",
-        "Für »ch« wie in »ich«: Zungenrücken hoch zum Gaumen, Luft leise zischen lassen, keine Stimme.",
-      ],
-      expected: "naxrɪçtən",
-      actual: "nakɾɪstən",
+      word: "deployment",
+      position: 4, // 5. Wort im Transkript: „Ich habe heute das Deployment …“
+      start: 1.2,
+      end: 1.8,
+      hint: "Das »e« unbetont, wie in »bitte« klang wie »e« kurz, wie in »Bett«.",
+      focus: { expected: "»e« unbetont, wie in »bitte«", heard: "»e« kurz, wie in »Bett«", phone: "ə" },
+      tips: [],
+      expected: "dɪplɔɪmənt",
+      actual: "dɪplɔɪmɛnt",
       confidence: 1.0,
-      phone_subs: [["x", "k"], ["ç", "s"]],
+      phone_subs: [["ə", "ɛ"]],
       missing: [],
     },
   ],
@@ -59,6 +60,7 @@ const FAKE_PRON = {
 function startFakeServer() {
   const calls = [];
   let pronCalls = 0;
+  const handle = { calls, pron: FAKE_PRON, today: [] };
   const server = http.createServer((req, res) => {
     const cors = {
       "Access-Control-Allow-Origin": "*",
@@ -88,17 +90,30 @@ function startFakeServer() {
         return json(200, { ...FAKE_RESULT, _field_kind: fieldKind });
       }
       if (req.url === "/paste") return json(200, { status: "pasted" });
-      if (req.url === "/journal/today") return json(200, { entries: [{ ...FAKE_RESULT, timestamp: new Date().toISOString() }] });
-      if (req.url === `/entries/${FAKE_RESULT.id}/pronunciation`) {
-        // Erste Anfrage: Analyse läuft noch; danach das Ergebnis (wie der echte Server).
+      if (req.url === "/journal/today") return json(200, { entries: handle.today });
+      if (req.url === `/entries/${FAKE_RESULT.id}/words/4/mine.wav` || req.url === `/entries/${FAKE_RESULT.id}/words/4/reference.wav`) {
+        res.writeHead(200, { ...cors, "Content-Type": "audio/wav" });
+        return res.end(fs.readFileSync(FIXTURE_WAV));
+      }
+      if (req.url === `/entries/${FAKE_RESULT.id}/sentence/mine.wav` || req.url === `/entries/${FAKE_RESULT.id}/sentence/reference.wav`) {
+        res.writeHead(200, { ...cors, "Content-Type": "audio/wav" });
+        return res.end(fs.readFileSync(FIXTURE_WAV));
+      }
+      if (req.url === `/entries/${FAKE_RESULT.id}/melody`) {
+        return json(200, { id: FAKE_RESULT.id, mine: { curve: [-2, -1, 0, null, 1, 2, 1, 0] }, reference: { curve: [-3, -1, 0, 2, 3, 1, 0, -1] },
+          spot: { word: "Deployment", position: 3, from: 3, to: 5, mine: 1.0, reference: 3.0, text: "Bei »Deployment« geht die Stimme hoch; bei dir bleibt sie unten." } });
+      }
+      const pronMatch = /^\/entries\/([^/]+)\/pronunciation$/.exec(req.url);
+      if (pronMatch && (pronMatch[1] === FAKE_RESULT.id || ["zweiter-eintrag", "dritter-eintrag"].includes(pronMatch[1]))) {
+        // Erste Anfrage: Analyse läuft noch; danach das Ergebnis (wie der echte Server). fake.pron lässt sich pro Test setzen.
         pronCalls += 1;
-        return pronCalls === 1 ? json(202, { status: "pending" }) : json(200, FAKE_PRON);
+        return pronCalls === 1 ? json(202, { status: "pending" }) : json(200, { ...handle.pron, id: pronMatch[1] });
       }
       json(404, { detail: "nicht gefunden" });
     });
   });
   return new Promise((resolve) =>
-    server.listen(0, "127.0.0.1", () => resolve({ server, calls, port: server.address().port })),
+    server.listen(0, "127.0.0.1", () => resolve(Object.assign(handle, { server, port: server.address().port }))),
   );
 }
 

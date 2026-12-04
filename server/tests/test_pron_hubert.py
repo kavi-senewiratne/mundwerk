@@ -76,10 +76,14 @@ def test_compare_missing_word_is_reported_with_empty_actual():
 
 def test_compare_scales_confidence_by_posterior_plausibility():
     # Der Erkenner hörte ʃ, hielt ç dort aber für plausibel -> keine sichere Abweichung.
+    # Seit 2026-12-04 entlastet Plausibilität eine Vertauschung erst ab 80 % (Auslassungen weiter ab 50 %).
     heard = ["ɪ", "ʃ", "h", "ɑ", "b", "ə", "d", "a", "s", "ɡ", "ə", "t", "ɛ", "s", "t", "ə", "t"]
-    plausible = {("ç", 1): 0.5}  # (erwarteter Laut, Index des gehörten Lauts) -> Posterior
+    plausible = {("ç", 1): 0.8}  # (erwarteter Laut, Index des gehörten Lauts) -> Posterior
     diff = ph.compare(*EXPECTED, heard, plausibility=lambda phone, heard_indices: plausible.get((phone, min(heard_indices)), 0.0))
     assert diff["words_with_errors"] == []
+    plausible[("ç", 1)] = 0.5  # früher kein Befund, jetzt eine Vertauschung mit Sicherheit 0,375 >= 0,3
+    diff = ph.compare(*EXPECTED, heard, plausibility=lambda phone, heard_indices: plausible.get((phone, min(heard_indices)), 0.0))
+    assert diff["words_with_errors"] == ["ich"]
 
 
 def test_result_json_has_openpronounce_top_level_keys():
@@ -108,3 +112,18 @@ def test_espeak_question_marks_are_dropped_like_the_model_does():
     # espeak-ng 1.51 liefert für „durch“ „d ?? ç“; HuBERT v2 (auf denselben Labels trainiert) hört „dç“.
     assert ph.clean_group(["d", "??", "ç"]) == ["d", "ç"]
     assert ph.is_foreign(["d", "??", "ç"]) is False
+
+
+def test_single_accent_sound_in_longer_word_is_reported():
+    """»Fläche« -> /flɛʃə/ (2026-12-04): ein Laut von fünf, erwarteter Laut zu 11,7 % plausibel. Mit den
+    OpenPronounce-Schwellen (40 %, zwei Laute, Plausibilität ab 5 % = null) blieb das unsichtbar."""
+    words, groups = ["fläche"], [["f", "l", "ɛ", "ç", "ə"]]
+    heard = ["f", "l", "ɛ", "ʃ", "ə"]
+    diff = ph.compare(words, groups, heard, plausibility=lambda phone, idx: 0.117 if phone == "ç" else 0.0)
+    assert diff["words_with_errors"] == ["fläche"]
+    err = diff["errors"][0]
+    assert err["phones"][3] == {"expected": "ç", "heard": "ʃ", "confidence": 0.854, "swap": True}  # 1 - 0,117/0,8
+    assert err["confidence"] == 1.0
+    # Ein Laut, den das Modell für sehr plausibel hält (Mikrofon-Rauschen, nicht Akzent), zählt weiter nicht.
+    diff = ph.compare(words, groups, heard, plausibility=lambda phone, idx: 0.6 if phone == "ç" else 0.0)
+    assert diff["words_with_errors"] == []

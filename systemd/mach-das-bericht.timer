@@ -1,5 +1,5 @@
 [Unit]
-Description=Mach das! – Tagesbericht täglich um 18:00
+Description=Mundwerk – Tagesbericht täglich um 18:00
 
 [Timer]
 OnCalendar=*-*-* 18:00:00

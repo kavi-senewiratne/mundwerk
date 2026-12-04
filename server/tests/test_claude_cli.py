@@ -23,3 +23,15 @@ def test_missing_executable_raises_clear_error():
     cli = ClaudeCLI(executable="/nonexistent/claude")
     with pytest.raises(ClaudeCLIError, match="nicht gefunden"):
         cli.complete("sys", "user")
+
+
+def test_unwrap_structured_returns_json_text():
+    out = ClaudeCLI._unwrap_structured('{"is_error": false, "structured_output": {"text": "\\"Hallo\\""}}')
+    assert out == '{"text": "\\"Hallo\\""}'
+
+
+def test_unwrap_structured_raises_without_payload():
+    with pytest.raises(ClaudeCLIError, match="structured_output"):
+        ClaudeCLI._unwrap_structured('{"is_error": false, "result": "nur Text"}')
+    with pytest.raises(ClaudeCLIError, match="Fehler"):
+        ClaudeCLI._unwrap_structured('{"is_error": true, "result": "Rate limit"}')

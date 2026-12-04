@@ -27,7 +27,7 @@ OPENPRONOUNCE_JSON = {
         "errors": [
             {"word": "ich", "expected_ipa": "ɪç", "actual_ipa": "ɪʃ", "confidence": 0.9,
              "phones": [{"expected": "ç", "actual": "ʃ", "type": "substitution"}]},
-            {"word": "getestet", "expected_ipa": "ɡətɛstət", "actual_ipa": "ɡətɛstɛt", "confidence": 0.6,
+            {"word": "getestet", "expected_ipa": "ɡətɛstət", "actual_ipa": "ɡətɛstɛt", "confidence": 0.5,
              "phones": [{"expected": "ə", "actual": "ɛ", "type": "substitution"}]},
         ],
     },

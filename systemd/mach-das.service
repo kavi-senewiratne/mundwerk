@@ -1,5 +1,5 @@
 [Unit]
-Description=Mach das! – Diktat-Server (Whisper + Claude)
+Description=Mundwerk – Diktat-Server (Whisper + Claude)
 After=graphical-session.target
 
 [Service]

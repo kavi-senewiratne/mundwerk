@@ -2,23 +2,21 @@
 <html lang="de">
 <head>
   <meta charset="utf-8" />
-  <title>Mach das!</title>
+  <title>Mundwerk</title>
   <link rel="stylesheet" href="sidepanel.css" />
 </head>
 <body>
   <header>
-    <div class="title">
-      <span class="dot" id="server-dot" title="Server"></span>
-      <strong>Mach das!</strong>
-      <span class="muted" id="server-text">Server…</span>
-    </div>
-    <div class="rec" id="rec" hidden><span class="rec-dot"></span> Aufnahme…</div>
-    <div class="phase muted" id="phase"></div>
+    <svg class="mark" viewBox="0 0 128 128" aria-hidden="true"><use href="#mark"/></svg>
+    <strong class="name">Mundwerk</strong>
+    <span class="srv"><i class="dot" id="server-dot"></i><span id="server-text">Server…</span></span>
   </header>
+  <div class="rec" id="rec" hidden><span class="rec-dot"></span> Aufnahme…</div>
+  <div class="phase muted small" id="phase"></div>
 
   <div id="mic-setup" class="card warn" hidden>
     <p>Das Mikrofon ist noch nicht freigegeben. Der Knopf öffnet dafür einen Tab.</p>
-    <button id="mic-btn">Mikrofon erlauben</button>
+    <button id="mic-btn" class="btn primary">Mikrofon erlauben</button>
   </div>
 
   <div id="error" class="card error" hidden></div>
@@ -26,13 +24,13 @@
   <nav class="tabs">
     <button data-tab="now" class="active">Jetzt</button>
     <button data-tab="history">Verlauf</button>
-    <button data-tab="today">Heute</button>
   </nav>
 
   <section id="tab-now" class="tab active">
     <div id="empty" class="muted">Taste <kbd id="ptt-label">linke Strg</kbd> gedrückt halten, auf Deutsch sprechen, loslassen.</div>
-    <div class="muted small" style="margin-top:8px">
+    <div class="muted small ptt-row">
       Taste: <select id="ptt-select">
+        <option value="ControlLeft">linke Strg</option>
         <option value="ShiftRight">rechte Shift</option>
         <option value="ControlRight">rechte Strg</option>
         <option value="AltRight">rechte Alt / AltGr</option>
@@ -43,39 +41,57 @@
     </div>
     <div id="last" hidden>
       <div class="card">
-        <h3>🇩🇪 Deutsche Korrektur</h3>
+        <h3><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>Deutsche Korrektur</h3>
         <p id="reformulation"></p>
-        <p id="note" class="note" hidden></p>
-        <div id="new-words" hidden>
-          <div class="muted small">Neue Wörter:</div>
-          <ul id="new-words-list"></ul>
-        </div>
+        <p id="note" class="note" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4M12 8h.01"/></svg><span id="note-text"></span></p>
+        <ul id="new-words-list" class="words" hidden></ul>
       </div>
       <div class="card" id="pron" hidden>
-        <h3>🗣️ Aussprache</h3>
-        <p id="pron-status" class="muted small"></p>
-        <ul id="pron-list" class="pron-list"></ul>
+        <h3><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 10v3M6 6v11M10 3v18M14 8v7M18 5v13M22 10v3"/></svg>Aussprache</h3>
+        <p id="pron-status" class="muted small" hidden></p>
+        <p id="pron-sentence" class="sentence" hidden></p>
+        <div id="melody" class="melody" hidden>
+          <svg id="melody-svg" viewBox="0 0 120 36" preserveAspectRatio="none" aria-hidden="true"><rect id="melody-spot" y="0" height="36" hidden></rect><polyline id="melody-ref"></polyline><polyline id="melody-mine"></polyline></svg>
+          <div id="melody-where" class="where" hidden></div>
+          <div class="plays">
+            <div><button id="say-mine" class="play" aria-busy="false"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4l14 8-14 8Z"/></svg><span class="bars" aria-hidden="true"><i></i><i></i><i></i></span>Du</button></div>
+            <div><button id="say-ref" class="play ref" aria-busy="false"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4l14 8-14 8Z"/></svg><span class="bars" aria-hidden="true"><i></i><i></i><i></i></span>Richtig</button></div>
+          </div>
+        </div>
+        <div id="pron-pop" class="popover" hidden>
+          <div class="w" id="pron-word"></div>
+          <div class="plays">
+            <div id="col-mine"><button id="play-mine" class="play" aria-busy="false"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4l14 8-14 8Z"/></svg><span class="bars" aria-hidden="true"><i></i><i></i><i></i></span>Du</button><span class="sub" id="sub-mine"></span></div>
+            <div id="col-ref"><button id="play-ref" class="play ref" aria-busy="false"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4l14 8-14 8Z"/></svg><span class="bars" aria-hidden="true"><i></i><i></i><i></i></span>Richtig</button><span class="sub" id="sub-ref"></span></div>
+          </div>
+        </div>
       </div>
-      <div class="card">
-        <h3>🇬🇧 Eingefügt <span id="how" class="muted small"></span></h3>
-        <div id="english" class="english"></div>
-        <button id="copy-btn" class="small-btn">Kopieren</button>
-      </div>
-      <details class="card">
-        <summary class="muted small">Transkript</summary>
-        <p id="transcript" class="small"></p>
-      </details>
     </div>
+    <div class="card" id="today" hidden>
+      <h3><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>Heute gelernt<span class="n" id="today-count"></span></h3>
+      <div id="today-list"></div>
+    </div>
+    <details class="fold" id="diag-card">
+      <summary>Diagnose</summary>
+      <pre id="diag" class="diag"></pre>
+    </details>
   </section>
 
   <section id="tab-history" class="tab">
     <div id="history"></div>
   </section>
 
-  <section id="tab-today" class="tab">
-    <div id="today-stats" class="card"></div>
-    <div id="today-report" class="card"></div>
-  </section>
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <defs>
+      <!-- Mundwerk-Marke: Sprechblase mit Klangbalken (gewählt 2026-12-04), gleiche Pfade wie icons/logo.svg -->
+      <g id="mark">
+        <rect x="12" y="12" width="104" height="104" rx="26" fill="#26264f"/>
+        <rect x="6" y="6" width="104" height="104" rx="26" fill="#FAF7F0" stroke="#26264f" stroke-width="6"/>
+        <path d="M34 30h48a12 12 0 0 1 12 12v26a12 12 0 0 1-12 12H56l-14 12V80h-8a12 12 0 0 1-12-12V42a12 12 0 0 1 12-12z" fill="#f7c550" stroke="#26264f" stroke-width="6" stroke-linejoin="round"/>
+        <path d="M44 52v10M54 44v26M64 48v18M74 42v30M84 52v10" stroke="#26264f" stroke-width="6" stroke-linecap="round"/>
+      </g>
+    </defs>
+  </svg>
 
   <script src="sidepanel.js"></script>
 </body>

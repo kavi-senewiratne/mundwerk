@@ -1,4 +1,4 @@
-// Mach das! – AudioWorklet: reicht Mono-Float32-Blöcke an das Offscreen-Dokument weiter.
+// Mundwerk – AudioWorklet: reicht Mono-Float32-Blöcke an das Offscreen-Dokument weiter.
 class RecorderProcessor extends AudioWorkletProcessor {
   constructor() {
     super();

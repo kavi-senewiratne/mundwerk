@@ -1,0 +1,137 @@
+<!doctype html>
+<html lang="de">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mundwerk · Seite „Jetzt“</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@700;800&family=Inter:wght@400;500;600;700&display=swap">
+<style>
+  /* Mockup 2026-12-04, Stand nach Nutzerwahl: Name „Mundwerk“ mit der Marke von „Sag mal“ (Blase mit Klangbalken), Aussprache-Karte C (Wörter im Satz), kein Reiter „Heute“,
+     keine Englisch-Karte. Korrektur gleichtags: kein Schatten in einem Element, das selbst in einer Karte mit Schatten liegt.
+     §02: Vokabeln des Tages auf derselben Seite, drei Varianten. Tokens nach TASTE.md, ein helles Thema. */
+  :root { --bg:#FAF7F0; --surface:#FFFFFF; --surface-2:#F0EDDD; --line:#E4DECC; --ink:#26264f; --fg:#26264f; --fg-2:#3d3d63; --muted:#6e6e8c;
+          --gold-1:#f7c550; --gold-2:#e9a92e; --gold-ink:#4a3608; --gold-soft:#FBF0D2; --ok:#3BA55C;
+          --font-display:"Baloo 2","Inter",system-ui,sans-serif; --font-body:"Inter",system-ui,sans-serif; --radius:14px; --radius-btn:10px; }
+  body { margin:0; background:var(--bg); color:var(--fg); font-family:var(--font-body); font-size:15px; line-height:1.45; }
+  .page { max-width:1300px; margin:0 auto; padding:24px 16px 56px; display:flex; flex-direction:column; gap:36px; }
+  h1 { font-family:var(--font-display); font-weight:800; font-size:24px; margin:0; }
+  .intro { color:var(--fg-2); max-width:70ch; margin:0; }
+  section { display:flex; flex-direction:column; gap:14px; }
+  section h2 { font-family:var(--font-display); font-weight:800; font-size:18px; margin:0; display:flex; align-items:baseline; gap:10px; flex-wrap:wrap; }
+  section h2 small { font-family:var(--font-body); font-weight:500; font-size:13px; color:var(--muted); }
+  .variants { display:grid; grid-template-columns:repeat(3, 400px); gap:24px; align-items:start; }
+  .variant { display:flex; flex-direction:column; gap:10px; min-width:0; }
+  .state { font-size:12px; font-weight:700; letter-spacing:.4px; text-transform:uppercase; color:var(--muted); margin:0; }
+  .pros { margin:0; padding-left:18px; color:var(--fg-2); font-size:13px; display:flex; flex-direction:column; gap:3px; }
+  svg { flex:0 0 auto; }
+
+  /* --- Seitenleiste (Chrome side panel, 380 px) --- */
+  .panel { width:380px; background:var(--bg); border:1.5px solid var(--ink); border-radius:var(--radius); box-shadow:4px 4px 0 var(--ink); padding:14px; display:flex; flex-direction:column; gap:12px; font-size:16px; }
+  .panel header { display:flex; align-items:center; gap:8px; }
+  .panel header .mark { width:28px; height:28px; }
+  .panel header .name { font-family:var(--font-display); font-weight:800; font-size:19px; line-height:1; }
+  .panel header .srv { margin-left:auto; display:inline-flex; align-items:center; gap:6px; font-size:12px; color:var(--muted); }
+  .panel header .srv i { width:9px; height:9px; border-radius:50%; background:var(--ok); display:inline-block; }
+  .tabs { display:flex; gap:4px; border-bottom:1.5px solid var(--line); }
+  .tabs span { padding:4px 10px 6px; color:var(--muted); font-weight:600; font-size:14px; border-bottom:2px solid transparent; margin-bottom:-1.5px; }
+  .tabs span.active { color:var(--fg); border-bottom-color:var(--ink); }
+  .card { background:var(--surface); border:1.5px solid var(--ink); border-radius:var(--radius); padding:12px 14px; box-shadow:3px 3px 0 var(--ink); display:flex; flex-direction:column; gap:10px; }
+  .card h3 { margin:0; font-family:var(--font-display); font-weight:800; font-size:16px; line-height:1.2; display:flex; align-items:center; gap:8px; }
+  .card h3 svg { width:16px; height:16px; }
+  .card h3 .n { margin-left:auto; font-family:var(--font-body); font-weight:600; font-size:12px; color:var(--muted); }
+  .card p { margin:0; }
+  .note { color:var(--muted); font-size:14px; display:flex; gap:6px; align-items:flex-start; }
+  .note svg { width:14px; height:14px; margin-top:3px; }
+  .words { margin:0; padding-left:18px; font-size:14px; color:var(--fg-2); display:flex; flex-direction:column; gap:3px; }
+  .words b { color:var(--fg); }
+  .words .new { background:var(--gold-soft); border-radius:4px; padding:0 3px; }
+  details.fold { font-size:13px; color:var(--muted); }
+  details.fold summary { cursor:pointer; font-weight:600; list-style:none; display:inline-flex; gap:6px; align-items:center; }
+  details.fold summary::-webkit-details-marker { display:none; }
+  details.fold summary::before { content:""; width:0; height:0; border-left:5px solid currentColor; border-top:4px solid transparent; border-bottom:4px solid transparent; }
+
+  /* Aussprache C: Satz mit markierten Wörtern, Klick öffnet die Knöpfe. Der Aufklapper ist eine Wash-Fläche, kein Rahmen, kein Schatten. */
+  .sentence { font-size:17px; line-height:1.7; }
+  .sentence mark { background:var(--gold-soft); color:var(--fg); border-bottom:2px solid var(--gold-2); padding:1px 3px; border-radius:4px; font-weight:700; cursor:pointer; }
+  .sentence mark.on { background:var(--gold-1); }
+  .popover { background:var(--surface-2); border-radius:10px; padding:10px 12px; display:flex; flex-direction:column; gap:8px; }
+  .popover .w { font-family:var(--font-display); font-weight:800; font-size:17px; }
+  .plays { display:flex; gap:8px; }
+  .play { min-height:36px; padding:6px 12px 6px 10px; border-radius:var(--radius-btn); border:1.5px solid var(--ink); background:var(--surface); color:var(--fg); font:inherit; font-weight:700; font-size:14px; display:inline-flex; align-items:center; gap:7px; cursor:pointer; flex:1 1 0; justify-content:center; }
+  .play svg { width:15px; height:15px; }
+  .play.ref { background:linear-gradient(180deg,var(--gold-1),var(--gold-2)); color:var(--gold-ink); }
+  .play.busy { background:var(--gold-soft); }
+  .play.busy .bars { display:inline-flex; gap:2px; align-items:flex-end; height:14px; }
+  .play.busy .bars i { width:3px; background:currentColor; border-radius:1px; animation:bar .9s ease-in-out infinite; }
+  .play.busy .bars i:nth-child(2) { animation-delay:.15s; } .play.busy .bars i:nth-child(3) { animation-delay:.3s; }
+  @keyframes bar { 0%,100% { height:4px; } 50% { height:14px; } }
+
+  /* §03 Erklärsatz im Wort-Aufklapper: eine Zeile, was anders klang (Server-Feld „hint“, auf EINEN Befund je Wort gekürzt). */
+  .popover .why { font-size:14px; color:var(--fg-2); line-height:1.4; }
+  .popover .tip { font-size:13px; color:var(--muted); line-height:1.4; }
+  .popover .pair, .melody .pair { display:flex; gap:8px; }
+  .popover .pair > div, .melody .pair > div { flex:1 1 0; display:flex; flex-direction:column; gap:4px; }
+  .popover .pair .sub, .melody .pair .sub { font-size:13px; color:var(--fg-2); text-align:center; line-height:1.3; }
+  .popover .pair .play, .melody .pair .play { width:100%; }
+  /* §04 Beispielsatz je Wort in „Heute gelernt“: Satz unter dem Wort, das Wort darin fett. */
+  .vrow .ex { color:var(--fg-2); font-size:13px; line-height:1.4; }
+  .vrow .ex b { font-size:13px; color:var(--fg); }
+  .vrow .ex.own::before { content:"Du: "; color:var(--muted); font-weight:600; }
+  .vrow .ex.new::before { content:"Alltag: "; color:var(--muted); font-weight:600; }
+  /* §05 Satzmelodie: was man damit tun kann. Kurven aus dem echten Eintrag 12:21 (Du 5,9 Halbtöne, Referenz 11,0). */
+  .melody { background:var(--surface-2); border-radius:10px; padding:10px 12px; display:flex; flex-direction:column; gap:8px; }
+  .melody svg.curve { width:100%; height:36px; display:block; }
+  .melody polyline { fill:none; stroke-width:2; stroke-linejoin:round; stroke-linecap:round; vector-effect:non-scaling-stroke; }
+  .melody .ref { stroke:var(--gold-2); } .melody .mine { stroke:var(--ink); }
+  .melody .spot { fill:var(--gold-soft); }
+  .melody .where { font-size:14px; color:var(--fg-2); line-height:1.4; }
+  .melody .where b { color:var(--fg); }
+  /* §02 Vokabeln des Tages */
+  .chips { display:flex; flex-wrap:wrap; gap:6px; }
+  .chip { border:1.5px solid var(--ink); border-radius:999px; padding:2px 10px; font-size:13px; font-weight:600; background:var(--surface); }
+  .chip.new { background:var(--gold-soft); }
+  .vrow { display:flex; flex-direction:column; gap:1px; font-size:14px; padding:6px 0; border-top:1.5px solid var(--line); }
+  .vrow:first-of-type { border-top:0; padding-top:0; }
+  .vrow b { font-size:15px; }
+  .vrow .m { color:var(--fg-2); grid-column:1 / -1; }
+  .vrow .t { color:var(--muted); font-size:12px; align-self:start; }
+  .day { font-size:12px; color:var(--muted); font-weight:600; letter-spacing:.3px; text-transform:uppercase; }
+</style>
+<div class="page">
+  <h1>Mundwerk · Seite „Jetzt“</h1>
+  <p class="intro">Auf Wunsch vom 4.12. nur noch der letzte Abschnitt; frühere Wahlen stehen in docs/DESIGN.md (Nr. 14–21).</p>
+
+  <section id="s05">
+    <h2>§05 Satzmelodie: was tun damit <small>gewählt: C, Kurve mit markierter Stelle (4.12.)</small></h2>
+    <p class="intro">Die Satz-Knöpfe „Du / Richtig“ bleiben in allen Varianten (gefallen). Frage ist nur, was über den Knöpfen steht. Werte aus deinem Eintrag von 12:21: deine Stimme bewegt sich 6 Halbtöne, die Referenz 11.</p>
+    <div class="variants">
+      <div class="variant">
+        <p class="state">A · nur die Knöpfe</p>
+        <div class="panel"><div class="card"><h3><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 10v3M6 6v11M10 3v18M14 8v7M18 5v13M22 10v3"/></svg>Aussprache</h3><div class="sentence">Wir könnten das mit Stefan entweder am Dienstag <mark>klären</mark> oder vielleicht kannst du antworten und einen Link von ihm fragen.</div><div class="melody"><div class="pair"><div><button class="play"><svg viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M6 4l14 8-14 8Z"/></svg>Du</button><span class="sub"></span></div><div><button class="play ref"><svg viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M6 4l14 8-14 8Z"/></svg>Richtig</button><span class="sub"></span></div></div></div></div></div>
+        <ul class="pros"><li>Nichts, was man deuten muss; das Ohr vergleicht.</li><li>Dass du flacher sprichst, sieht man nirgends.</li></ul>
+      </div>
+      <div class="variant">
+        <p class="state">B · Zahl unter dem Knopf</p>
+        <div class="panel"><div class="card"><h3><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 10v3M6 6v11M10 3v18M14 8v7M18 5v13M22 10v3"/></svg>Aussprache</h3><div class="sentence">Wir könnten das mit Stefan entweder am Dienstag <mark>klären</mark> oder vielleicht kannst du antworten und einen Link von ihm fragen.</div><div class="melody"><div class="pair"><div><button class="play"><svg viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M6 4l14 8-14 8Z"/></svg>Du</button><span class="sub">6 Halbtöne auf und ab</span></div><div><button class="play ref"><svg viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M6 4l14 8-14 8Z"/></svg>Richtig</button><span class="sub">11 Halbtöne</span></div></div></div></div></div>
+        <ul class="pros"><li>Gleiche Form wie der Wort-Aufklapper; ein Wert, den man über Tage vergleichen kann.</li><li>Sagt, wie viel, nicht wo.</li></ul>
+      </div>
+      <div class="variant">
+        <p class="state">C · Kurve mit markierter Stelle</p>
+        <div class="panel"><div class="card"><h3><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 10v3M6 6v11M10 3v18M14 8v7M18 5v13M22 10v3"/></svg>Aussprache</h3><div class="sentence">Wir könnten das mit Stefan entweder am Dienstag <mark>klären</mark> oder vielleicht kannst du antworten und einen Link von ihm fragen.</div><div class="melody"><svg class="curve" viewBox="0 0 120 36" preserveAspectRatio="none"><rect class="spot" x="34" y="0" width="16" height="36"/><polyline class="ref" points="0,19.7 1,22.4 2,24.4 4,15.5 5,11.0 6,4.1 7,0.0 9,7.1 10,8.8 11,11.7 12,14.0 14,25.0 15,26.2 18,8.4 19,9.5 21,29.2 22,29.1 23,27.5 24,25.7 25,26.2 26,27.1 28,11.2 29,9.8 30,8.1 31,7.9 32,11.5 33,17.9 34,22.5 35,23.8 36,22.5 37,17.8 38,12.6 39,10.3 42,23.5 43,23.6 46,19.0 47,19.9 48,17.9 49,14.3 50,13.7 51,14.9 52,13.7 53,11.4 56,9.7 57,8.6 58,8.8 59,11.3 60,15.6 61,20.3 62,23.3 63,24.9 64,25.4 65,25.4 69,25.1 70,26.0 71,26.7 75,21.9 76,21.7 77,21.5 78,21.8 81,25.7 82,26.1 83,25.9 84,25.6 86,16.1 87,19.6 88,22.2 91,6.4 92,4.5 93,0.4 94,2.8 95,12.5 96,20.1 97,25.1 98,27.2 99,22.9 100,14.1 101,6.2 102,2.1 103,1.3 107,24.3 108,20.6 109,13.4 110,9.6 111,9.6 112,10.2 115,34.9 116,35.6 117,36.0 119,33.8"/><polyline class="mine" points="0,19.0 1,20.0 2,19.1 4,20.5 5,23.4 6,26.1 10,20.4 11,22.9 12,25.6 13,26.9 17,16.1 26,13.8 27,20.1 28,23.7 30,27.1 31,25.9 32,23.0 33,19.2 48,0.0 49,10.1 50,18.6 51,21.6 52,22.4 53,22.9 54,21.4 55,16.4 56,13.3 58,14.0 60,10.6 61,7.8 62,6.8 63,11.3 64,14.7 65,8.2 66,2.2 67,10.8 68,19.1 70,17.6 71,14.3 72,11.8 73,9.2 74,7.6 78,12.3 79,15.5 80,20.3 81,19.7 82,11.6 83,6.9 84,11.1 85,16.7 86,19.8 87,21.8 88,22.5 117,22.5 118,18.7 119,12.8"/></svg><div class="where">Bei <b>»klären«</b> geht die Stimme hoch; bei dir bleibt sie unten.</div><div class="pair"><div><button class="play"><svg viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M6 4l14 8-14 8Z"/></svg>Du</button><span class="sub"></span></div><div><button class="play ref"><svg viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M6 4l14 8-14 8Z"/></svg>Richtig</button><span class="sub"></span></div></div></div></div></div>
+        <ul class="pros"><li>Zeigt die eine Stelle, an der der Unterschied am größten ist, und nennt das Wort.</li><li>Die Referenz hat keine Wortzeiten; die Stelle wird aus Buchstabenanteilen geschätzt und kann ein Wort danebenliegen.</li></ul>
+      </div>
+    </div>
+  </section>
+</div>
+
+<svg width="0" height="0" style="position:absolute">
+  <defs>
+    <!-- Mundwerk: Sprechblase mit Klangbalken (Marke A vom 4.12.) -->
+    <g id="mark">
+      <rect x="12" y="12" width="104" height="104" rx="26" fill="#26264f"/>
+      <rect x="6" y="6" width="104" height="104" rx="26" fill="#FAF7F0" stroke="#26264f" stroke-width="6"/>
+      <path d="M34 30h48a12 12 0 0 1 12 12v26a12 12 0 0 1-12 12H56l-14 12V80h-8a12 12 0 0 1-12-12V42a12 12 0 0 1 12-12z" fill="#f7c550" stroke="#26264f" stroke-width="6" stroke-linejoin="round"/>
+      <path d="M44 52v10M54 44v26M64 48v18M74 42v30M84 52v10" stroke="#26264f" stroke-width="6" stroke-linecap="round"/>
+    </g>
+  </defs>
+</svg>
+</html>

@@ -18,10 +18,10 @@ def test_live_findings_keep_only_confident_word_errors():
     out = pron.live_findings(dict(OPENPRONOUNCE_JSON, recognizer="hubert-test"))
     assert out["recognizer"] == "hubert-test"
     assert out["phoneme_error_rate"] == 0.18
-    assert [f["word"] for f in out["findings"]] == ["ich"]  # getestet hat confidence 0.6
+    assert [f["word"] for f in out["findings"]] == ["ich"]  # getestet hat confidence 0.5 < 0.6
     f = out["findings"][0]
     assert (f["word"], f["expected"], f["actual"], f["confidence"], f["phone_subs"]) == ("ich", "ɪç", "ɪʃ", 0.9, [["ç", "ʃ"]])
-    assert f["hint"] == "Das »ch« (wie in »ich«) klang wie »sch«."
+    assert f["hint"] == "Das »ch« wie in »ich« klang wie »sch«."
 
 
 def record(journal, text="ich habe das getestet", wav=b"RIFFx"):
@@ -138,7 +138,8 @@ def test_hint_text_explains_substitutions_in_plain_german():
         {"expected": "t", "heard": "t"}, {"expected": "ə", "heard": "ə"}, {"expected": "n", "heard": "n"}])]}}
     out = pron.live_findings(data)
     f = out["findings"][0]
-    assert f["hint"] == "Das »ch« (wie in »ach«) klang wie »k«; das »ch« (wie in »ich«) klang wie »s« (scharf, wie in »Haus«)."
+    assert f["hint"] == "Das »ch« wie in »ach« klang wie »k«."  # ein Befund je Wort; der zweite (ç→s) bleibt in phone_subs
+    assert f["focus"] == {"expected": "»ch« wie in »ach«", "heard": "»k«", "phone": "x"}
     assert f["phone_subs"] == [["x", "k"], ["ç", "s"]]  # r/ɾ sind dasselbe r, kein Befund
 
 
@@ -146,7 +147,8 @@ def test_hint_text_mentions_missing_sounds():
     data = {"differences": {"errors": [finding("hallo", "halo", "lo", [
         {"expected": "h", "heard": ""}, {"expected": "a", "heard": ""}, {"expected": "l", "heard": "l"}, {"expected": "o", "heard": "o"}])]}}
     f = pron.live_findings(data)["findings"][0]
-    assert f["hint"] == "Nicht zu hören: »h«, »a« (kurz, wie in »Mann«)."
+    assert f["hint"] == "Nicht zu hören: »h«."
+    assert f["focus"] == {"expected": "»h«", "heard": None, "phone": "h"}
     assert f["missing"] == ["h", "a"]
 
 
@@ -161,8 +163,26 @@ def test_live_findings_skip_foreign_and_unrecognised_words():
     ]}}
     out = pron.live_findings(data)
     assert [f["word"] for f in out["findings"]] == ["ich"]
-    assert out["skipped"] == {"foreign": ["login"], "unrecognised": ["folks", "up"]}
-    assert out["findings"][0]["hint"] == "Das »ch« (wie in »ich«) klang wie »sch«."
+    assert out["skipped"] == {"foreign": ["login"], "unrecognised": ["folks", "up"], "name": []}
+    assert out["findings"][0]["hint"] == "Das »ch« wie in »ich« klang wie »sch«."
+
+
+def test_live_findings_skip_words_that_stand_verbatim_in_the_english_text():
+    """Namen und englische Wörter (Kevin, RoboPark, on) stehen wörtlich im englischen Text; espeak erwartet
+    für sie deutsche Laute, die niemand spricht (Vorfall 2026-12-04: »Kevin« v→m, »on« o→ɾ als Befunde)."""
+    transcript = "Ich habe mit Kevin über RoboPark und die Fläche gesprochen."
+    english = "I talked to Kevin about RoboPark and the area."
+    data = {"differences": {"errors": [
+        dict(finding("kevin", "kevɪn", "kɛmən", [{"expected": "v", "heard": "m"}]), position=3),
+        dict(finding("robopark", "ʁoboparg", "ʁobopɜrk", [{"expected": "a", "heard": "ɜ"}]), position=5),
+        dict(finding("fläche", "flɛçə", "flɛʃə", [{"expected": "ç", "heard": "ʃ"}]), position=8),
+        dict(finding("die", "diː", "də", [{"expected": "iː", "heard": "ə"}]), position=7),  # „die“ ≠ englisches „the“
+    ]}}
+    out = pron.live_findings(data, transcript, english)
+    assert [f["word"] for f in out["findings"]] == ["fläche", "die"]
+    assert out["skipped"]["name"] == ["kevin", "robopark"]
+    # ohne Transkript/Englisch bleibt alles beim Alten
+    assert [f["word"] for f in pron.live_findings(data)["findings"]] == ["kevin", "robopark", "fläche", "die"]
 
 
 def test_day_summary_prompt_text_describes_sounds():
@@ -189,7 +209,7 @@ def test_unknown_sounds_are_left_out_of_the_hint():
     data = {"differences": {"errors": [finding("top", "tɑp", "ɛʔp", [
         {"expected": "t", "heard": "ɛ"}, {"expected": "ɑ", "heard": "ʔ"}, {"expected": "p", "heard": "p"}], phone_distance=2)]}}
     f = pron.live_findings(data)["findings"][0]
-    assert f["hint"] == "Das »t« klang wie »e« (kurz, wie in »Bett«)."
+    assert f["hint"] == "Das »t« klang wie »e« kurz, wie in »Bett«."  # Klassenwechsel, aber nichts Besseres da
     assert f["tips"] == []
 
 
@@ -206,3 +226,14 @@ def test_day_summary_prompt_uses_plain_language_examples():
     text = s.as_prompt_text()
     assert "- ich: 2× – Das »ch« (wie in »ich«) klang wie »sch«." in text
     assert "Übungstipp" in text and "Zungenrücken" in text
+
+
+def test_focus_prefers_a_real_sound_swap_over_alignment_artefacts():
+    """Vorfall 2026-12-04: „mit“ bekam »Das »t« klang wie »e«; nicht zu hören: »i«« – zwei Befunde, der erste ein
+    Zuordnungsfehler. Die Leiste zeigt nur den fehlenden Vokal; bei „Fläche“ nur die Vertauschung ch→sch."""
+    mit = finding("mit", "mɪt", "me", [{"expected": "m", "heard": "m"}, {"expected": "ɪ", "heard": ""}, {"expected": "t", "heard": "e"}])
+    f = pron.live_findings({"differences": {"errors": [mit]}})["findings"][0]
+    assert f["focus"] == {"expected": "»i« kurz, wie in »bitte«", "heard": None, "phone": "ɪ"}
+    assert f["hint"] == "Nicht zu hören: »i« kurz, wie in »bitte«."
+    assert pron.short_label("ç") == "»ch« wie in »ich«"
+

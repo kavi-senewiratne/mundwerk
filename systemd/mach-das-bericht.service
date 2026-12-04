@@ -1,5 +1,5 @@
 [Unit]
-Description=Mach das! – Tagesbericht erzeugen
+Description=Mundwerk – Tagesbericht erzeugen
 
 [Service]
 Type=oneshot

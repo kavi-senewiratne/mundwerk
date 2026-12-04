@@ -1,8 +1,10 @@
-// Mach das! – Content-Script: rechte Strg-Taste überwachen, Eingabefeld merken, Text einfügen.
+// Mundwerk – Content-Script: rechte Strg-Taste überwachen, Eingabefeld merken, Text einfügen.
 (() => {
   // Nach einem Neuladen der Erweiterung bleibt in offenen Tabs das alte Skript zurück,
-  // dessen Verbindung zur Erweiterung tot ist. Ein neues Skript übernimmt deshalb,
-  // sobald das alte nicht mehr lebt; alle Hörer prüfen über das Token, ob sie noch gelten.
+  // dessen Verbindung zur Erweiterung tot ist. Ein neu injiziertes Skript übernimmt deshalb
+  // IMMER: Es setzt ein neues Token, und alle Hörer des alten Skripts prüfen über das Token,
+  // ob sie noch gelten. (Früher fragte das neue Skript das alte, ob es noch lebt – in Chrome 153
+  // meldet ein verwaistes Skript über chrome.runtime.id weiterhin „ja", und der Tab blieb taub.)
   const alive = () => {
     try {
       return !!(chrome.runtime && chrome.runtime.id);
@@ -10,10 +12,8 @@
       return false;
     }
   };
-  if (window.__machDasAlive && window.__machDasAlive()) return; // aktuelles Skript läuft schon
   const TOKEN = Math.random().toString(36).slice(2);
   window.__machDasToken = TOKEN;
-  window.__machDasAlive = alive;
   window.__machDasLoaded = true;
   const current = () => window.__machDasToken === TOKEN && alive();
   // Sichtbare Markierung im DOM (Content-Scripts leben in einer eigenen JS-Welt):
@@ -40,6 +40,7 @@
   let holding = false;
   let target = null;
   let pressedAt = 0;
+  if (window === window.top) send({ type: "cs-loaded", href: location.href });
 
   function deepActiveElement() {
     let el = document.activeElement;
@@ -86,7 +87,10 @@
     const loc = topLocation();
     const h = loc.hostname;
     const p = loc.pathname;
+    if (h === "chat.google.com" || (h === "mail.google.com" && p.includes("/chat/"))) return "gchat";
     if (h === "mail.google.com") return "gmail";
+    if (h.includes("teams.microsoft.com") || h.includes("teams.cloud.microsoft")) return "teams";
+    if (h.includes("discord.com")) return "discord";
     if (h === "docs.google.com") {
       if (p.startsWith("/document")) return "gdocs";
       if (p.startsWith("/presentation")) return "gslides";
@@ -120,7 +124,10 @@
       if (!current()) return;
       if (e.code !== pttCode) {
         // Andere Taste während des Haltens: das ist ein Tastenkürzel, kein Diktat.
-        if (holding && !e.repeat) release(true);
+        if (holding && !e.repeat) {
+          send({ type: "ptt-other-key", code: e.code });
+          release(true);
+        }
         return;
       }
       if (e.repeat || holding) return;
@@ -204,7 +211,26 @@
     return { inserted: el.innerHTML !== before, reason: "contenteditable" };
   }
 
+  // Hat die Seitenleiste den Tastatur-Fokus (direkt nach dem automatischen Öffnen), sieht
+  // dieses Skript die Diktier-Taste nicht. Dann hört die Seitenleiste selbst und das
+  // Hintergrundskript fragt alle Rahmen des Tabs: Wer hat ein Eingabefeld als aktives
+  // Element? Der Rahmen merkt sich das Feld als Ziel und meldet den Start wie bei einem
+  // eigenen Tastendruck. Der oberste Rahmen antwortet verzögert und nur ohne Feld, damit
+  // ein Editor in einem Rahmen (Docs, Mail) Vorrang hat.
+  function onProbe(msg) {
+    if (msg?.type !== "ptt-probe" || !current()) return;
+    const el = deepActiveElement();
+    const kind = forcePaste() || !isUsable(el) ? "none" : fieldKindOf(el);
+    const start = () => {
+      target = el;
+      send({ type: "ptt-start", app: appOf(), fieldKind: kind, href: location.href, viaPanel: true });
+    };
+    if (kind !== "none") start();
+    else if (window === window.top) setTimeout(start, 150);
+  }
+
   function onInsert(msg, _sender, respond) {
+    if (msg?.type === "ptt-probe") return onProbe(msg);
     if (msg?.type !== "insert" || !current()) return;
     let el = target && target.isConnected ? target : deepActiveElement();
     if (forcePaste()) {

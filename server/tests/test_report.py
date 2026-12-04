@@ -14,7 +14,7 @@ class ReportLLM:
     def __init__(self):
         self.calls = []
 
-    def complete(self, system, user):
+    def complete(self, system, user, schema=None):
         self.calls.append((system, user))
         return "# Tagesbericht\n\n## Häufigste Fehler\n\n- **Artikel**: 2× (z. B. „die Deployment“)\n\n## Woran arbeiten\n\n1. Artikel bei Anglizismen\n"
 
